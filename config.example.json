@@ -1,0 +1,74 @@
+{
+  "general": {
+    "site_name": "生产服务器",
+    "report_dir": "reports",
+    "http_timeout": 15,
+    "notify_on_ok": false,
+    "request_headers": {
+      "User-Agent": "SiteGuardian/1.0 (+uptime monitor)"
+    },
+    "severity": {
+      "disk_warn_percent": 80,
+      "disk_crit_percent": 90,
+      "mem_avail_warn_mb": 300,
+      "mem_avail_crit_mb": 120,
+      "cert_warn_days": 30,
+      "cert_crit_days": 7,
+      "http_slow_seconds": 3.0,
+      "backup_warn_hours": 48,
+      "backup_crit_hours": 168
+    }
+  },
+  "ai": {
+    "enabled": false,
+    "base_url": "https://api.deepseek.com",
+    "model": "deepseek-chat",
+    "api_key": "",
+    "max_tokens": 1024,
+    "temperature": 0.3,
+    "timeout": 60
+  },
+  "notify": {
+    "cooldown_minutes": 60,
+    "email": {
+      "enabled": false,
+      "host": "smtp.example.com",
+      "port": 465,
+      "ssl": true,
+      "tls": false,
+      "username": "alert@example.com",
+      "password": "SMTP授权码",
+      "from": "alert@example.com",
+      "to": ["admin@example.com"]
+    },
+    "webhook": {
+      "enabled": false,
+      "type": "wecom",
+      "url": "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=YOUR_KEY",
+      "chat_id": "",
+      "timeout": 10
+    },
+    "sms": {
+      "enabled": false,
+      "provider": "aliyun",
+      "access_key_id": "",
+      "access_key_secret": "",
+      "sign_name": "",
+      "template_code": "",
+      "phones": [],
+      "template_vars": {}
+    },
+    "file": {
+      "enabled": true
+    }
+  },
+  "system": {
+    "services": ["nginx", "mysqld"],
+    "php_fpm_processes": ["php-fpm-82"],
+    "databases": [
+      {"type": "mysql", "host": "127.0.0.1", "port": 3306}
+    ],
+    "web_error_logs": ["/www/server/nginx/logs/error.log"],
+    "backup_dirs": ["/www/wwwroot/backups"]
+  }
+}

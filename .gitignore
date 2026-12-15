@@ -1,0 +1,23 @@
+# 真实配置（含密钥）不入库，只保留 *.example.json
+config.json
+sites.json
+
+# 巡检报告与运行状态
+reports/*.md
+reports/*.json
+reports/.state.json
+!reports/.gitkeep
+
+# Python 缓存
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# 本地一次性调试/注入脚本
+_*.py
+
+# 系统/编辑器
+.DS_Store
+.idea/
+.vscode/

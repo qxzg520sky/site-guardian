@@ -1,0 +1,30 @@
+{
+  "sites": [
+    {
+      "name": "主站",
+      "domain": "example.com",
+      "scheme": "https",
+      "path": "/",
+      "expected_status": [200],
+      "enabled": true,
+      "tags": ["prod"]
+    },
+    {
+      "name": "博客",
+      "domain": "blog.example.com",
+      "scheme": "https",
+      "path": "/",
+      "expected_status": [200, 301, 302],
+      "enabled": true,
+      "tags": ["prod"]
+    },
+    {
+      "name": "暂不巡检的测试站",
+      "domain": "test.example.com",
+      "scheme": "http",
+      "path": "/",
+      "expected_status": [200],
+      "enabled": false
+    }
+  ]
+}
