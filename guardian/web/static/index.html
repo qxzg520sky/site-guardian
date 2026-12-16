@@ -43,6 +43,7 @@
   .summary { white-space:pre-wrap; font-size:14px; line-height:1.6; }
   .hidden { display:none; }
   .mask { position:fixed; inset:0; background:rgba(31,35,40,.55); display:flex; align-items:center; justify-content:center; z-index:50; padding:20px; }
+  .mask.hidden { display:none; }
   .mask-box { background:#fff; border-radius:12px; padding:24px; width:360px; max-width:94vw; box-shadow:0 12px 32px rgba(31,35,40,.2); }
   .mask-box h2 { font-size:17px; margin:0 0 6px; }
   .err { color:#cf222e; font-size:13px; min-height:18px; margin:10px 0 0; }
@@ -148,6 +149,17 @@
       <div class="actions"><button id="saveConfig" class="primary">保存配置</button></div>
       <p id="configMsg" class="muted"></p>
     </div>
+    <div class="card">
+      <h2>账户安全</h2>
+      <p class="muted">登录后可随时修改面板密码；新密码至少 6 位，且不能与原密码相同。</p>
+      <div class="row">
+        <div><label>原密码</label><input id="pw_old" type="password" autocomplete="current-password"></div>
+        <div><label>新密码（至少 6 位）</label><input id="pw_new" type="password" autocomplete="new-password"></div>
+        <div><label>确认新密码</label><input id="pw_confirm" type="password" autocomplete="new-password"></div>
+      </div>
+      <div class="actions"><button id="savePw" class="primary">修改密码</button></div>
+      <p id="pwMsg" class="muted"></p>
+    </div>
   </section>
 
   <section id="tab-history" class="hidden">
@@ -165,7 +177,7 @@
 <div id="changeMask" class="mask hidden">
   <div class="mask-box">
     <h2>首次登录，请修改密码</h2>
-    <p class="muted">当前仍是默认密码，为保障安全请先设置自己的密码，修改前无法进入面板。</p>
+    <p class="muted">原密码填当前登录密码，新密码设一个不同的（至少 6 位），保存前无法进入面板。</p>
     <label>原密码</label><input id="p_old" type="password" autocomplete="current-password">
     <label>新密码（至少 6 位）</label><input id="p_new" type="password" autocomplete="new-password">
     <label>确认新密码</label><input id="p_confirm" type="password" autocomplete="new-password">
@@ -223,6 +235,27 @@ document.getElementById("p_save").onclick = async () => {
 document.getElementById("logoutBtn").onclick = async () => {
   await api("/api/logout", { method: "POST" });
   location.href = "/login";
+};
+
+// -- 网页修改密码（登录后随时可改） --
+document.getElementById("savePw").onclick = async () => {
+  const msg = document.getElementById("pwMsg");
+  msg.textContent = "";
+  const r = await api("/api/password", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      old_password: document.getElementById("pw_old").value,
+      new_password: document.getElementById("pw_new").value,
+      confirm: document.getElementById("pw_confirm").value,
+    }),
+  });
+  if (r && r.ok) {
+    msg.textContent = "密码已修改，下次登录用新密码。";
+    ["pw_old", "pw_new", "pw_confirm"].forEach(id => document.getElementById(id).value = "");
+  } else {
+    msg.textContent = "修改失败：" + ((r && r.error) || "未知错误");
+  }
 };
 
 // -- Tab 切换 --
