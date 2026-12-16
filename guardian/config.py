@@ -1,7 +1,11 @@
 """配置加载与默认值。
 
-配置分两份：``config.json`` 全局阈值/AI/通知/整机路径；``sites.json`` 站点清单。
-两份都用 JSON，避免引入 PyYAML 等第三方依赖。仓库内只放 ``*.example.json``。
+配置分两份：
+- ``config.json``：全局阈值、AI、通知通道、整机服务/日志/备份路径；
+- ``sites.json``：要巡检的站点清单。
+
+两份都用 JSON，避免引入 PyYAML 等第三方依赖。仓库内只放 ``*.example.json``，
+真实配置不入库（见 ``.gitignore``）。
 """
 
 import json
@@ -33,7 +37,7 @@ DEFAULTS: Dict[str, Any] = {
         "api_key": "",
         "max_tokens": 1024,
         "temperature": 0.3,
-        "timeout": 60,
+        "timeout": 30,
     },
     "notify": {
         "cooldown_minutes": 60,
@@ -48,10 +52,18 @@ DEFAULTS: Dict[str, Any] = {
         "web_error_logs": [],
         "backup_dirs": [],
     },
+    "web": {
+        "enabled": True,
+        "username": "admin",
+        "password": "change-me",
+        "host": "127.0.0.1",
+        "port": 8765,
+    },
 }
 
 
 def _deep_merge(base: Dict[str, Any], override: Dict[str, Any]) -> Dict[str, Any]:
+    """递归合并：override 覆盖 base，缺省键保留默认值。"""
     out = dict(base)
     for key, value in override.items():
         if isinstance(value, dict) and isinstance(out.get(key), dict):
@@ -100,6 +112,7 @@ class Config:
             normalized.append(s)
         return normalized
 
+    # -- 便捷访问 --
     @property
     def general(self) -> Dict[str, Any]:
         return self._data["general"]
@@ -119,6 +132,10 @@ class Config:
     @property
     def system(self) -> Dict[str, Any]:
         return self._data["system"]
+
+    @property
+    def web(self) -> Dict[str, Any]:
+        return self._data.get("web", {})
 
     def report_dir(self) -> str:
         d = self.general.get("report_dir", "reports")
