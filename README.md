@@ -37,9 +37,9 @@ site-guardian/
 ├── guardian/
 │   ├── main.py               # CLI 入口与编排
 │   ├── config.py             # 配置加载与默认阈值
-│   ├── models.py             # 统一数据结构与分级
-│   ├── report.py             # 报告渲染、标题、异常项收集
-│   ├── collectors/            # 采集层（全部只读）
+│   ├── models.py            # 统一数据结构与分级
+│   ├── report.py            # 报告渲染、标题、异常项收集
+│   ├── collectors/          # 采集层（全部只读）
 │   │   ├── http_check.py
 │   │   ├── cert_check.py
 │   │   ├── system_check.py
@@ -48,15 +48,20 @@ site-guardian/
 │   │   ├── backup_check.py
 │   │   └── weblog_check.py
 │   ├── analyzer/
-│   │   ├── rules.py          # 规则兜底摘要
-│   │   └── ai.py             # OpenAI 兼容接口综述
-│   └── notify/
-│       ├── dedup.py          # 去重冷却
-│       ├── email_notify.py
-│       ├── webhook_notify.py
-│       ├── sms_notify.py
-│       └── file_notify.py
-├── scripts/install-cron.sh   # cron 安装脚本（幂等）
+│   │   ├── rules.py         # 规则兜底摘要
+│   │   └── ai.py            # OpenAI 兼容接口综述
+│   ├── notify/
+│   │   ├── dedup.py         # 去重冷却
+│   │   ├── email_notify.py
+│   │   ├── webhook_notify.py
+│   │   ├── sms_notify.py
+│   │   └── file_notify.py
+│   └── web/
+│       ├── server.py         # 内置网页面板后端（标准库 http.server）
+│       └── static/index.html # 控制台单页前端
+├── scripts/
+│   ├── install-cron.sh       # cron 安装脚本（幂等）
+│   └── start-web.sh          # 启动 Web 控制台
 ├── config.example.json       # 全局配置示例
 ├── sites.example.json        # 站点清单示例
 ├── reports/                  # 报告输出目录
@@ -107,6 +112,26 @@ cat reports/$(date +%F).md
 
 脚本是幂等的，重复执行不会叠加重复条目。
 
+### 5. 启动 Web 控制台（可选）
+
+不想敲命令行，可以起一个内置网页面板，全部用 Python 标准库实现，零新增依赖：
+
+```bash
+./scripts/start-web.sh
+# 或
+python3 -m guardian.web.server --config config.json --sites sites.json
+```
+
+默认监听 `127.0.0.1:8765`，用 Basic Auth 登录（账号密码在 `config.json -> web`）。页面提供：
+
+- **概览**：整机与各站点状态卡片，绿 / 黄 / 红标出 正常 / 需关注 / 紧急，展示大模型或规则综述；
+- **站点管理**：表单增删改站点，保存回写 `sites.json`，不用手改 JSON；
+- **配置**：阈值、大模型、通知渠道可在页面修改，敏感字段回显打码，留 `***` 保存时不覆盖原值；
+- **立即巡检**：后台跑一轮，页面轮询结果，不卡死；
+- **历史报告**：回看每一轮报告的检查项详情与日志采样。
+
+> 面板能看到站点状态和配置里的密钥，**不要裸奔到公网**。默认只绑本机；外网访问请走宝塔/Nginx 反代并再加一层认证，或用 SSH 隧道转发端口。
+
 ## 四、配置说明
 
 ### 4.1 站点清单 `sites.json`
@@ -143,7 +168,7 @@ cat reports/$(date +%F).md
   "api_key": "sk-你的Key",
   "max_tokens": 1024,
   "temperature": 0.3,
-  "timeout": 60
+  "timeout": 30
 }
 ```
 
@@ -157,6 +182,16 @@ cat reports/$(date +%F).md
 - **短信 `sms`**：预留通道，仅在紧急级别触发；需先在云厂商申请签名与模板，按 `provider` 填 AccessKey、签名、模板码、手机号；
 - **本地文件 `file`**：默认开启，每轮把 Markdown 报告与结构化 JSON 写入 `reports/`；
 - `cooldown_minutes`：同一问题告警冷却分钟数，默认 60。
+
+### 4.5 Web 控制台 `web`
+
+| 字段 | 默认 | 含义 |
+|---|---|---|
+| `enabled` | `true` | 是否启用 Basic Auth 登录；关闭后面板不校验（仅限内网调试） |
+| `username` | `admin` | 控制台登录账号 |
+| `password` | `change-me` | 控制台登录密码，**部署前务必改掉** |
+| `host` | `127.0.0.1` | 监听地址，建议保持本机回环 |
+| `port` | `8765` | 监听端口 |
 
 > 真实 `config.json`、`sites.json` 已在 `.gitignore` 中忽略，不会随仓库上传；仓库里只放 `*.example.json` 模板。
 
