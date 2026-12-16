@@ -1,12 +1,47 @@
-# Site Guardian
+# Site Guardian（站点守护巡检员）
 
-> 通用多站点服务器巡检与告警工具：只读采集整机资源、进程、数据库连通、备份与 Web 日志，逐站探测 HTTP 与证书到期，经规则引擎（可选大模型）汇总分级，再通过邮件 / Webhook / 短信 / 本地报告推送告警。
+> 一套可以直接部署到服务器上的 **通用多站点巡检告警工具**：不管服务器上跑着几百个 PHP、Node、Java 还是静态站点，它定时探测站点可用性、证书、整机资源、进程、数据库连通、备份与错误日志，还能对 PHP 目录做静态 WebShell（恶意脚本）查杀；结果按规则分级（可选接大模型写综述），再通过 **邮件 / Webhook / 短信 / 本地报告** 推给你。内置一个带登录的网页面板，状态、站点、配置、历史报告和改密都在网页上点，不用反复敲命令行。
 
-- **语言无关**：巡检只从外部探测站点，不耦合站点本身是 PHP、Node、Java 还是静态页；
+- **语言无关**：站点巡检只从外部探测，不耦合站点技术栈；
 - **零第三方依赖**：仅用 Python 3.8+ 标准库，小内存服务器也能跑；
-- **只读优先**：采集链路不重启服务、不改文件、不动数据库；自愈动作不内置在本项目；
+- **只读优先**：采集链路不重启服务、不改文件、不动数据库；查杀只读取、不删改；
+- **带网页面板**：会话登录、首登强制改密、面板内随时改密、站点与配置可视化编辑；
 - **可插拔通知**：邮件 SMTP、企业微信 / 钉钉 / 飞书 / Server酱 / Bark / Telegram Webhook、短信（预留）、本地 Markdown/JSON 报告；
-- **告警去重冷却**：同一问题在冷却时间内不重复轰炸；短信只发紧急级别。
+- **告警去重冷却**：同一问题在冷却时间内不重复轰炸，短信只发紧急级别。
+
+---
+
+## 界面预览
+
+### 登录页
+
+网页表单登录（不是浏览器弹出的那种原生密码框），登录成功后下发 HttpOnly 会话 Cookie。
+
+![登录页](docs/screenshots/login.png)
+
+### 巡检概览
+
+整机状态与每个站点的状态卡片，绿 / 黄 / 红标出 正常 / 需关注 / 紧急，顶部是本轮综述（大模型或规则引擎生成）。
+
+![巡检概览](docs/screenshots/overview.png)
+
+### 站点管理
+
+表单增删改要巡检的站点，保存直接回写 `sites.json`，不用手改 JSON。
+
+![站点管理](docs/screenshots/sites.png)
+
+### 配置与账户安全
+
+阈值、大模型、通知渠道都能在页面修改，密钥回显打码；底部「账户安全」卡片可随时修改面板密码。
+
+![配置与账户安全](docs/screenshots/config-account.png)
+
+### 历史报告
+
+回看每一轮报告的评级、站点数、紧急 / 需关注数量，点「查看」展开检查项详情。
+
+![历史报告](docs/screenshots/history.png)
 
 ---
 
@@ -21,7 +56,8 @@
                             ├─ systemd 服务 / 指定进程 / 连接数
                             ├─ 数据库端口连通探测
                             ├─ 备份目录最新文件年龄与大小
-                            └─ Web 错误日志分级统计
+                            ├─ Web 错误日志分级统计
+                            └─ PHP 目录 WebShell 静态特征查杀
                                    │
                             规则分级（ok / warn / crit）
                                    │
@@ -39,32 +75,35 @@ site-guardian/
 │   ├── config.py             # 配置加载与默认阈值
 │   ├── models.py             # 统一数据结构与分级
 │   ├── report.py             # 报告渲染、标题、异常项收集
-│   ├── collectors/          # 采集层（全部只读）
+│   ├── collectors/            # 采集层（全部只读）
 │   │   ├── http_check.py
 │   │   ├── cert_check.py
 │   │   ├── system_check.py
 │   │   ├── process_check.py
 │   │   ├── database_check.py
 │   │   ├── backup_check.py
-│   │   └── weblog_check.py
+│   │   ├── weblog_check.py
+│   │   └── webshell_check.py  # PHP WebShell 静态查杀
 │   ├── analyzer/
-│   │   ├── rules.py         # 规则兜底摘要
-│   │   └── ai.py            # OpenAI 兼容接口综述
+│   │   ├── rules.py          # 规则兜底摘要
+│   │   └── ai.py             # OpenAI 兼容接口综述
 │   ├── notify/
-│   │   ├── dedup.py         # 去重冷却
+│   │   ├── dedup.py          # 去重冷却
 │   │   ├── email_notify.py
 │   │   ├── webhook_notify.py
 │   │   ├── sms_notify.py
 │   │   └── file_notify.py
 │   └── web/
-│       ├── server.py         # 内置网页面板后端（标准库 http.server + 会话登录）
+│       ├── server.py         # 网页面板后端（标准库 http.server + 会话登录）
+│       ├── passwd.py         # 命令行重置面板密码
 │       ├── static/index.html # 控制台主面板前端
 │       └── static/login.html # 网页登录页
 ├── scripts/
 │   ├── install-cron.sh       # cron 安装脚本（幂等）
-│   ├── install-service.sh     # systemd 常驻服务安装脚本（幂等）
-│   ├── site-guardian.service  # systemd 单元模板
+│   ├── install-service.sh    # systemd 常驻服务安装脚本（幂等）
+│   ├── site-guardian.service # systemd 单元模板
 │   └── start-web.sh          # 前台启动 Web 控制台（调试用）
+├── docs/screenshots/         # 界面截图
 ├── config.example.json       # 全局配置示例
 ├── sites.example.json        # 站点清单示例
 ├── reports/                  # 报告输出目录
@@ -91,7 +130,7 @@ cp config.example.json config.json
 cp sites.example.json sites.json
 ```
 
-### 3. 手动跑一轮（先 dry-run，只落报告不推送）
+### 3. 先手动跑一轮（dry-run，只落报告不推送）
 
 ```bash
 python3 -m guardian.main --config config.json --sites sites.json --dry-run
@@ -100,10 +139,10 @@ python3 -m guardian.main --config config.json --sites sites.json --dry-run
 查看报告：
 
 ```bash
-cat reports/$(date +%F).md
+ls -t reports/*.json | head
 ```
 
-### 4. 安装定时任务
+### 4. 安装定时巡检任务
 
 ```bash
 # 默认每 5 分钟一轮
@@ -115,9 +154,9 @@ cat reports/$(date +%F).md
 
 脚本是幂等的，重复执行不会叠加重复条目。
 
-### 5. 启动 Web 控制台（可选）
+### 5. 启动网页面板（可选，但推荐）
 
-不想敲命令行，可以起一个内置网页面板，全部用 Python 标准库实现，零新增依赖：
+不想敲命令行，就起内置网页面板，全部用 Python 标准库实现，零新增依赖：
 
 ```bash
 ./scripts/start-web.sh
@@ -125,11 +164,18 @@ cat reports/$(date +%F).md
 python3 -m guardian.web.server --config config.json --sites sites.json
 ```
 
-默认监听 `127.0.0.1:8765`，用**网页表单**登录（不是浏览器弹窗）：登录成功后下发 `HttpOnly` 会话 Cookie，右上角可退出登录。首次默认账号 `admin`、密码 `change-me`，登录后强制改成自己的密码。页面提供：
+默认监听 `127.0.0.1:8765`。登录与改密说明：
 
-- **概览**：整机与各站点状态卡片，绿 / 黄 / 红标出 正常 / 需关注 / 紧急，展示大模型或规则综述；
-- **站点管理**：表单增删改站点，保存回写 `sites.json`，不用手改 JSON；
-- **配置**：阈值、大模型、通知渠道可在页面修改，敏感字段回显打码，留 `***` 保存时不覆盖原值；
+- **首次登录**：默认账号 `admin`、密码 `change-me`；登录后强制改成自己的密码（至少 6 位、两次一致、不能与原密码相同）。
+- **面板内改密**：登录后进「配置」页底部的「账户安全」卡片，填原密码和新密码即可随时修改。
+- **忘记密码**：走服务器命令行重置（见 [5.2 命令行重置面板密码](#52-命令行重置面板密码忘记密码时用)），不依赖网页。
+- **退出登录**：右上角「退出登录」清除会话。
+
+页面提供：
+
+- **概览**：整机与各站点状态卡片，绿 / 黄 / 红标出 正常 / 需关注 / 紧急，展示综述；
+- **站点管理**：表单增删改站点，保存回写 `sites.json`；
+- **配置**：阈值、大模型、通知渠道、整机采集项可在页面修改，敏感字段回显打码，留 `***` 保存时不覆盖原值；
 - **立即巡检**：后台跑一轮，页面轮询结果，不卡死；
 - **历史报告**：回看每一轮报告的检查项详情与日志采样。
 
@@ -168,7 +214,7 @@ location / {
 }
 ```
 
-> 巡检本身仍由 cron（见上一节）定时触发；systemd 只负责常驻 Web 面板，两者互不依赖。
+> 巡检本身仍由 cron（见第 4 节）定时触发；systemd 只负责常驻 Web 面板，两者互不依赖。
 
 ## 四、配置说明
 
@@ -221,20 +267,49 @@ location / {
 - **本地文件 `file`**：默认开启，每轮把 Markdown 报告与结构化 JSON 写入 `reports/`；
 - `cooldown_minutes`：同一问题告警冷却分钟数，默认 60。
 
-### 4.5 Web 控制台 `web`
+### 4.5 整机采集项 `system`
+
+| 字段 | 说明 |
+|---|---|
+| `services` | 要检测是否在运行的 systemd / 服务名列表 |
+| `php_fpm_processes` | 用 `pgrep` 匹配的 PHP-FPM 进程关键字 |
+| `databases` | 要探测端口连通的数据库（`type` / `host` / `port`） |
+| `web_error_logs` | Web 错误日志路径列表，读尾部分级统计 |
+| `backup_dirs` | 备份目录列表，检查最新文件年龄与大小 |
+| `scan_dirs` | **WebShell 查杀**要扫描的站点目录列表（见 4.6） |
+| `scan_exclude` | 查杀时跳过的目录名补充列表（与内置排除目录合并） |
+
+### 4.6 PHP WebShell 查杀
+
+在 `system.scan_dirs` 里填上要保护的站点目录，巡检每轮会递归扫描其中的 PHP 文件（`.php` / `.phtml` / `.php3~7` 等），按静态特征加权打分：
+
+| 分数段 | 级别 | 含义 |
+|---|---|---|
+| ≥ 80 | 紧急 `crit` | 高危可疑脚本，优先备份取证、核对访问日志后再处理 |
+| 30 ~ 79 | 需关注 `warn` | 中低危候选，打开人工核对是否为正常业务代码 |
+| < 30 | 忽略 | 不计入可疑结果 |
+
+命中的特征包括：一句话木马（`eval($_POST/$_GET/$_REQUEST)`）、解码加壳（`eval(gzinflate/base64_decode/str_rot13...)`）、命令执行函数取请求参数、网页大马文件操作取请求参数、向外建立连接、十六进制混淆、短文件名伪装等。
+
+默认跳过 `vendor`、`runtime`、`cache`、`node_modules`、`.git`、`tests` 等目录；仍有误报时，把对应目录名追加到 `scan_exclude`。
+
+> 静态特征查不出变量拼接函数名这类高级混淆，结果只作「可疑」提示，**不会自动删除或修改任何文件**；是否处理需人工判断。
+
+### 4.7 Web 控制台 `web`
 
 | 字段 | 默认 | 含义 |
 |---|---|---|
 | `enabled` | `true` | 是否启用登录校验；关闭后面板不校验（仅限内网调试） |
 | `username` | `admin` | 控制台登录账号 |
 | `password` | `change-me` | 控制台登录密码；默认初始密码，首次登录强制修改 |
-| `must_change_password` | `true` | 为 `true` 时登录后强制先改密；改密成功自动写回 `false` |
 | `host` | `127.0.0.1` | 监听地址，建议保持本机回环 |
 | `port` | `8765` | 监听端口 |
 
 > 真实 `config.json`、`sites.json` 已在 `.gitignore` 中忽略，不会随仓库上传；仓库里只放 `*.example.json` 模板。
 
-## 五、命令行参数
+## 五、命令行操作
+
+### 5.1 巡检参数
 
 | 参数 | 说明 |
 |---|---|
@@ -247,9 +322,27 @@ location / {
 
 **退出码**：`0` 全部正常；`1` 存在需关注；`2` 存在紧急项；`3` 配置或运行错误。可对接外部监控按退出码判断。
 
+### 5.2 命令行重置面板密码（忘记密码时用）
+
+网页进不去时，在服务器上直接用命令行重置，无需登录面板：
+
+```bash
+# 交互式：回车后两次输入新密码
+python3 -m guardian.web.passwd --config config.json
+
+# 非交互（脚本 / 自动化用）
+python3 -m guardian.web.passwd --config config.json --new-password 'YourStrong123'
+
+# 同时改登录账号
+python3 -m guardian.web.passwd --config config.json --username admin --new-password 'YourStrong123'
+```
+
+- 新密码至少 6 位；设置成功后自动清除「首次强制改密」标记，配置文件权限收紧到 600；
+- 面板正在运行时，改完执行 `sudo systemctl restart site-guardian`（或重启前台进程）让新密码生效。
+
 ## 六、安全边界
 
-- 采集层只做探测与读取：HTTP 请求、读证书、读 `/proc`、`systemctl is-active`、`pgrep`、读日志尾部；
+- 采集层只做探测与读取：HTTP 请求、读证书、读 `/proc`、`systemctl is-active`、`pgrep`、读日志尾部、扫描 PHP 文件特征；
 - 不内置重启、改配置、删文件、动数据库等自愈动作；需要自愈请单独写受控脚本并人工确认；
 - 日志是不可信输入：报告与提示词只把日志当数据，不执行其中出现的命令；
 - 接第三方模型前想清楚哪些站点数据可以外发，敏感字段先过滤；`config.json` 权限建议设为 `600`；
