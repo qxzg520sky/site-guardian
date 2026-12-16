@@ -26,7 +26,7 @@
     "api_key": "",
     "max_tokens": 1024,
     "temperature": 0.3,
-    "timeout": 60
+    "timeout": 30
   },
   "notify": {
     "cooldown_minutes": 60,
@@ -70,5 +70,12 @@
     ],
     "web_error_logs": ["/www/server/nginx/logs/error.log"],
     "backup_dirs": ["/www/wwwroot/backups"]
+  },
+  "web": {
+    "enabled": true,
+    "username": "admin",
+    "password": "请改成强密码",
+    "host": "127.0.0.1",
+    "port": 8765
   }
 }
