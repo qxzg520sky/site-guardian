@@ -6,6 +6,8 @@
 - **零第三方依赖**：仅用 Python 3.8+ 标准库，小内存服务器也能跑；
 - **只读优先**：采集链路不重启服务、不改文件、不动数据库；查杀只读取、不删改；
 - **带网页面板**：会话登录、首登强制改密、面板内随时改密、站点与配置可视化编辑；
+- **自动发现站点**：自动探测机器上的 Nginx / Apache 与面板环境，从站点配置和网站根目录里把网站找成候选，勾选一键纳管；手动录入只用于少数特殊情况；纳入时站点目录自动加入木马查杀范围；
+- **中英双语**：面板中英文一键切换，选择存在浏览器本地，默认跟随系统语言；
 - **可插拔通知**：邮件 SMTP、企业微信 / 钉钉 / 飞书 / Server酱 / Bark / Telegram Webhook、短信（预留）、本地 Markdown/JSON 报告；
 - **告警去重冷却**：同一问题在冷却时间内不重复轰炸，短信只发紧急级别。
 
@@ -27,9 +29,13 @@
 
 ### 站点管理
 
-表单增删改要巡检的站点，保存直接回写 `sites.json`，不用手改 JSON。
+表单增删改要巡检的站点，保存直接回写 `sites.json`，不用手改 JSON。点「扫描发现」会自动探测当前服务器环境（Web 服务器、面板、配置目录、网站根目录），把找到的站点列成候选：已在清单里的标「已纳管」，其余勾选后「纳入选中」即可批量加进来；新站点的根目录会自动补进 WebShell 查杀扫描范围。
 
 ![站点管理](docs/screenshots/sites.png)
+
+自动发现候选列表：顶部显示探测到的 Web 服务器与面板，每行标注来源（Nginx 配置 / Apache 配置 / 目录兜底）、站点根目录和是否已纳管。
+
+![自动发现候选](docs/screenshots/sites-discover.png)
 
 ### 配置与账户安全
 
@@ -73,6 +79,7 @@ site-guardian/
 ├── guardian/
 │   ├── main.py               # CLI 入口与编排
 │   ├── config.py             # 配置加载与默认阈值
+│   ├── discovery.py          # 通用环境探测与站点自动发现
 │   ├── models.py             # 统一数据结构与分级
 │   ├── report.py             # 报告渲染、标题、异常项收集
 │   ├── collectors/            # 采集层（全部只读）
@@ -229,6 +236,21 @@ location / {
 | `expected_status` | 期望状态码集合，默认 `[200]` |
 | `enabled` | 是否参与巡检 |
 | `tags` | 自定义标签 |
+
+#### 自动发现路径 `general.discover`
+
+面板「扫描发现」按下面的来源找站点；路径都可在 `config.json` 里覆盖：
+
+| 字段 | 默认 | 说明 |
+|---|---|---|
+| `nginx_dirs` | 宝塔 vhost、`/etc/nginx/conf.d`、`sites-enabled` 等 | Nginx 站点配置目录，解析 `server_name` 与 `root` |
+| `apache_dirs` | `sites-enabled`、`conf.d` 等 | Apache `VirtualHost` 的 `ServerName` / `DocumentRoot` |
+| `webroot_dirs` | `/www/wwwroot`、`/var/www/html` 等 | 配置解析不到时的网站根目录兜底 |
+| `include_dir_fallback` | `true` | 是否启用根目录兜底扫描 |
+
+- 面板配置目录常只有 root 可读，发现模块会优先用 `sudo -n nginx -T` 只读导出完整 Nginx 配置再按 `server` 块解析；命令不存在或无权限时自动跳过，不报错；
+- 已在 `sites.json` 里的域名不会被重复导入，也不会覆盖你手工改好的配置；
+- 纳入选中的站点，其根目录会自动追加到 `system.scan_dirs`（去重），纳入 WebShell 查杀范围。
 
 ### 4.2 全局阈值 `general.severity`
 
