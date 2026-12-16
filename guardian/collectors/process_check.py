@@ -11,8 +11,8 @@ def _service_active(name: str) -> str:
     state = out.strip().lower()
     if state in ("active", "running"):
         return "active"
-    if rc == 127:
-        rc2, _, _ = run(["pgrep", "-f", name])
+    if rc == 127:  # 无 systemctl，回退 pgrep
+        rc2, pgrep_out, _ = run(["pgrep", "-f", name])
         return "active" if rc2 == 0 else "down"
     return "down"
 
@@ -53,6 +53,7 @@ def check_processes(system_cfg: Dict[str, Any]) -> List[CheckItem]:
     if services or php_patterns:
         items.append(proc)
 
+    # 连接数
     rc, out, _ = run(["ss", "-tan", "state", "established"])
     if rc == 0:
         conns = max(0, len([ln for ln in out.splitlines() if ln.strip()]) - 1)
