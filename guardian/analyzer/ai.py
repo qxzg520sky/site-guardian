@@ -45,6 +45,7 @@ def summarize(report: Dict[str, Any], ai_cfg: Dict[str, Any]) -> str:
     data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
     timeout = int(ai_cfg.get("timeout", 60))
 
+    # 推理模型首次响应可能偏慢，失败重试一次；仍失败由上层回退规则摘要。
     for attempt in range(2):
         req = urllib.request.Request(base + "/chat/completions", data=data,
                                      headers=headers, method="POST")
@@ -58,7 +59,7 @@ def summarize(report: Dict[str, Any], ai_cfg: Dict[str, Any]) -> str:
             content = message.get("content") or ""
             if content.strip():
                 return content.strip()
-        except Exception:
+        except Exception:  # noqa: BLE001
             if attempt == 0:
                 time.sleep(2)
     return ""
