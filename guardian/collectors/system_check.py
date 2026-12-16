@@ -1,4 +1,4 @@
-"""整机资源检查：磁盘、内存、负载。Linux 优先读 /proc，其他平台回退标准库。"""
+"""整机资源检查：磁盘、inode、内存、负载。Linux 优先读 /proc，其他平台回退标准库。"""
 
 import os
 import shutil
@@ -29,6 +29,7 @@ def _memory_mb() -> Dict[str, float]:
 def check_system(severity: Dict[str, Any]) -> List[CheckItem]:
     items: List[CheckItem] = []
 
+    # 磁盘
     usage = shutil.disk_usage("/")
     used_pct = round(usage.used / usage.total * 100, 1)
     disk = CheckItem(check="disk", detail={
@@ -49,6 +50,7 @@ def check_system(severity: Dict[str, Any]) -> List[CheckItem]:
         disk.message = f"磁盘使用率 {used_pct}%"
     items.append(disk)
 
+    # 内存
     mem = _memory_mb()
     if mem:
         avail = mem.get("available_mb", 0)
@@ -70,6 +72,7 @@ def check_system(severity: Dict[str, Any]) -> List[CheckItem]:
             mem_item.detail["swap"] = "未配置交换分区"
         items.append(mem_item)
 
+    # 负载（Linux 有 /proc/loadavg）
     try:
         load1, load5, load15 = os.getloadavg()
         cpu = os.cpu_count() or 1
