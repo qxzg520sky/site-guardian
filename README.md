@@ -95,7 +95,7 @@ site-guardian/
 │   │   └── file_notify.py
 │   └── web/
 │       ├── server.py         # 网页面板后端（标准库 http.server + 会话登录）
-│       ├── passwd.py         # 命令行重置面板密码
+│       ├── passwd.py        # 命令行重置面板密码
 │       ├── static/index.html # 控制台主面板前端
 │       └── static/login.html # 网页登录页
 ├── scripts/
@@ -104,9 +104,9 @@ site-guardian/
 │   ├── site-guardian.service # systemd 单元模板
 │   └── start-web.sh          # 前台启动 Web 控制台（调试用）
 ├── docs/screenshots/         # 界面截图
-├── config.example.json       # 全局配置示例
-├── sites.example.json        # 站点清单示例
-├── reports/                  # 报告输出目录
+├── config.example.json        # 全局配置示例
+├── sites.example.json         # 站点清单示例
+├── reports/                   # 报告输出目录
 └── requirements.txt          # 无第三方依赖说明
 ```
 
@@ -168,7 +168,7 @@ python3 -m guardian.web.server --config config.json --sites sites.json
 
 - **首次登录**：默认账号 `admin`、密码 `change-me`；登录后强制改成自己的密码（至少 6 位、两次一致、不能与原密码相同）。
 - **面板内改密**：登录后进「配置」页底部的「账户安全」卡片，填原密码和新密码即可随时修改。
-- **忘记密码**：走服务器命令行重置（见 [5.2 命令行重置面板密码](#52-命令行重置面板密码忘记密码时用)），不依赖网页。
+- **忘记密码**：走服务器命令行重置（见 [六、命令行操作](#六命令行操作)），不依赖网页。
 - **退出登录**：右上角「退出登录」清除会话。
 
 页面提供：
