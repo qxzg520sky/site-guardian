@@ -37,8 +37,8 @@ site-guardian/
 ├── guardian/
 │   ├── main.py               # CLI 入口与编排
 │   ├── config.py             # 配置加载与默认阈值
-│   ├── models.py            # 统一数据结构与分级
-│   ├── report.py            # 报告渲染、标题、异常项收集
+│   ├── models.py             # 统一数据结构与分级
+│   ├── report.py             # 报告渲染、标题、异常项收集
 │   ├── collectors/          # 采集层（全部只读）
 │   │   ├── http_check.py
 │   │   ├── cert_check.py
@@ -61,7 +61,9 @@ site-guardian/
 │       └── static/index.html # 控制台单页前端
 ├── scripts/
 │   ├── install-cron.sh       # cron 安装脚本（幂等）
-│   └── start-web.sh          # 启动 Web 控制台
+│   ├── install-service.sh     # systemd 常驻服务安装脚本（幂等）
+│   ├── site-guardian.service  # systemd 单元模板
+│   └── start-web.sh          # 前台启动 Web 控制台（调试用）
 ├── config.example.json       # 全局配置示例
 ├── sites.example.json        # 站点清单示例
 ├── reports/                  # 报告输出目录
@@ -131,6 +133,41 @@ python3 -m guardian.web.server --config config.json --sites sites.json
 - **历史报告**：回看每一轮报告的检查项详情与日志采样。
 
 > 面板能看到站点状态和配置里的密钥，**不要裸奔到公网**。默认只绑本机；外网访问请走宝塔/Nginx 反代并再加一层认证，或用 SSH 隧道转发端口。
+
+### 6. 常驻运行（生产推荐）
+
+`start-web.sh` 只在前台跑，SSH 断开进程就回收。长期挂在服务器上用 systemd 托管：开机自启、崩溃后 5 秒自动拉起。
+
+```bash
+sudo ./scripts/install-service.sh
+```
+
+脚本会按当前目录和当前用户生成 `/etc/systemd/system/site-guardian.service`，`daemon-reload` 后 `enable --now` 启动。常用命令：
+
+```bash
+systemctl status site-guardian      # 看运行状态
+journalctl -u site-guardian -f      # 跟实时日志
+sudo systemctl restart site-guardian
+sudo systemctl stop site-guardian
+```
+
+面板默认监听 `127.0.0.1:8765`，外网域名通过 Nginx 反代到这个回环端口，反代示例（`location /`）：
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:8765;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_read_timeout 300s;
+}
+```
+
+> 巡检本身仍由 cron（见上一节）定时触发；systemd 只负责常驻 Web 面板，两者互不依赖。
 
 ## 四、配置说明
 
