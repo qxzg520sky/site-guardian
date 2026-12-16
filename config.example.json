@@ -4,6 +4,7 @@
     "report_dir": "reports",
     "http_timeout": 15,
     "notify_on_ok": false,
+    "schedule_minutes": 30,
     "discover": {
       "nginx_dirs": [
         "/www/server/panel/vhost/nginx",
