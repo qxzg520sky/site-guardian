@@ -57,6 +57,7 @@
   <span id="status" class="badge">加载中…</span>
   <button id="runBtn" class="primary" data-i18n="run_now">立即巡检</button>
   <span id="lastRun" class="muted"></span>
+  <span id="nextRun" class="muted"></span>
   <span id="meUser" class="muted"></span>
   <button id="langBtn">EN</button>
   <button id="logoutBtn" data-i18n="logout">退出登录</button>
@@ -135,6 +136,7 @@
         <div><label data-i18n="c_http_slow">HTTP 慢响应（秒）</label><input id="c_http_slow" type="number" step="0.1"></div>
         <div><label data-i18n="c_backup_warn">备份告警（小时）</label><input id="c_backup_warn" type="number"></div>
         <div><label data-i18n="c_backup_crit">备份紧急（小时）</label><input id="c_backup_crit" type="number"></div>
+        <div><label data-i18n="c_schedule">自动巡检间隔（分钟，0 关闭）</label><input id="c_schedule" type="number" min="0" step="1"></div>
       </div>
       <label><input type="checkbox" id="c_notify_ok" style="width:auto"> <span data-i18n="c_notify_ok">全部正常时也推送通知</span></label>
     </div>
@@ -229,6 +231,7 @@ const I18N = {
     c_mem_crit: "可用内存紧急（MB）", c_cert_warn: "证书告警（天）", c_cert_crit: "证书紧急（天）",
     c_http_slow: "HTTP 慢响应（秒）", c_backup_warn: "备份告警（小时）", c_backup_crit: "备份紧急（小时）",
     c_notify_ok: "全部正常时也推送通知",
+    c_schedule: "自动巡检间隔（分钟，0 关闭）", next_run: "下次自动巡检：",
     ai_title: "大模型（可选）", ai_enabled: "启用大模型综述", ai_base_url: "接口地址 base_url",
     ai_model: "模型名", ai_key: "API Key（保存时留 *** 不覆盖）", ai_timeout: "超时（秒）",
     notify_title: "通知渠道", em_host: "邮件 SMTP 主机", em_port: "SMTP 端口", em_user: "邮箱账号",
@@ -283,6 +286,7 @@ const I18N = {
     c_mem_crit: "Free memory crit (MB)", c_cert_warn: "Cert warn (days)", c_cert_crit: "Cert crit (days)",
     c_http_slow: "Slow response (s)", c_backup_warn: "Backup warn (h)", c_backup_crit: "Backup crit (h)",
     c_notify_ok: "Notify when all healthy",
+    c_schedule: "Auto-check interval (min, 0 off)", next_run: "Next auto check: ",
     ai_title: "AI model (optional)", ai_enabled: "Enable AI summary", ai_base_url: "API base URL",
     ai_model: "Model name", ai_key: "API Key (leave *** to keep)", ai_timeout: "Timeout (s)",
     notify_title: "Notifications", em_host: "SMTP host", em_port: "SMTP port", em_user: "Account",
@@ -451,6 +455,7 @@ async function refreshStatus() {
   badge.textContent = st.running ? t("checking") : (st.error ? t("error_state") : t("idle"));
   document.getElementById("runBtn").disabled = !!st.running;
   if (st.finished_at) document.getElementById("lastRun").textContent = t("last_finished") + st.finished_at + (st.error ? "（" + errText(st.error) + "）" : "");
+  document.getElementById("nextRun").textContent = st.next_run_at ? (t("next_run") + st.next_run_at) : "";
 }
 setInterval(refreshStatus, 3000);
 
@@ -472,7 +477,7 @@ function itemList(items) {
 }
 
 function renderReport(report) {
-  document.getElementById("summary").textContent = report.ai_summary || t("summary_fallback");
+  document.getElementById("summary").innerHTML = renderMarkdown(report.ai_summary || t("summary_fallback"));
   const host = report.host || { items: [] };
   document.getElementById("host").innerHTML = `<span class="lvl ${host.level}">${levelText(host.level)}</span><ul class="items">${itemList(host.items)}</ul>`;
   const board = document.getElementById("sitesBoard");
@@ -618,6 +623,7 @@ async function loadConfig() {
   document.getElementById("c_site_name").value = g.site_name || "";
   document.getElementById("c_http_timeout").value = g.http_timeout || 15;
   document.getElementById("c_notify_ok").checked = !!g.notify_on_ok;
+  document.getElementById("c_schedule").value = g.schedule_minutes ?? 0;
   document.getElementById("c_disk_warn").value = sev.disk_warn_percent ?? 80;
   document.getElementById("c_disk_crit").value = sev.disk_crit_percent ?? 90;
   document.getElementById("c_mem_warn").value = sev.mem_avail_warn_mb ?? 300;
@@ -664,7 +670,9 @@ document.getElementById("saveConfig").onclick = async () => {
   const body = {
     general: { site_name: document.getElementById("c_site_name").value,
                http_timeout: +document.getElementById("c_http_timeout").value,
-               notify_on_ok: document.getElementById("c_notify_ok").checked, severity: sev },
+               notify_on_ok: document.getElementById("c_notify_ok").checked,
+               schedule_minutes: Math.max(0, +document.getElementById("c_schedule").value || 0),
+               severity: sev },
     ai: { enabled: document.getElementById("ai_enabled").checked,
           base_url: document.getElementById("ai_base_url").value,
           model: document.getElementById("ai_model").value,
@@ -705,13 +713,43 @@ async function loadHistory() {
 }
 
 function renderReportDetail(report) {
-  let html = `<div class="summary">${esc(report.ai_summary || t("rule_summary"))}</div>`;
+  let html = `<div class="summary">${renderMarkdown(report.ai_summary || t("rule_summary"))}</div>`;
   html += `<div class="card" style="margin-top:10px"><h2>${t("host_label")}</h2><ul class="items">${itemList((report.host||{}).items)}</ul></div>`;
   html += (report.sites||[]).map(s => `<div class="site" style="margin-top:10px"><h3>${esc(s.name)}（${esc(s.domain)}）</h3><span class="lvl ${s.level}">${levelText(s.level)}</span><ul class="items">${itemList(s.items)}</ul></div>`).join("");
   document.getElementById("historyBody").innerHTML = html;
 }
 
 function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c])); }
+
+// 行内 Markdown：加粗、行内代码（入参已转义）
+function inlineMd(s) {
+  return s.replace(/`([^`]+)`/g, "<code>$1</code>")
+          .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
+}
+
+// 轻量块级 Markdown 渲染：标题、分隔线、无序列表、段落；不引入第三方依赖
+function renderMarkdown(md) {
+  const lines = String(md == null ? "" : md).split(/\r?\n/);
+  let html = "", inUl = false;
+  const closeUl = () => { if (inUl) { html += "</ul>"; inUl = false; } };
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line) { closeUl(); continue; }
+    if (/^---+$/.test(line)) { closeUl(); html += "<hr>"; continue; }
+    let m;
+    if ((m = line.match(/^###\s+(.*)/))) { closeUl(); html += "<h3>" + inlineMd(esc(m[1])) + "</h3>"; continue; }
+    if ((m = line.match(/^##\s+(.*)/))) { closeUl(); html += "<h2>" + inlineMd(esc(m[1])) + "</h2>"; continue; }
+    if ((m = line.match(/^#\s+(.*)/))) { closeUl(); html += "<h2>" + inlineMd(esc(m[1])) + "</h2>"; continue; }
+    if ((m = line.match(/^[-*]\s+(.*)/))) {
+      if (!inUl) { html += "<ul class='items'>"; inUl = true; }
+      html += "<li>" + inlineMd(esc(m[1])) + "</li>"; continue;
+    }
+    closeUl();
+    html += "<p>" + inlineMd(esc(line)) + "</p>";
+  }
+  closeUl();
+  return html;
+}
 
 applyI18n();
 loadMe().then(() => { refreshStatus(); loadOverview(); });
