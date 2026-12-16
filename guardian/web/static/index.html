@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Site Guardian 控制台</title>
+<style>
+  :root { --ok:#1a7f37; --warn:#9a6700; --crit:#cf222e; --bg:#f6f8fa; --line:#d0d7de; --ink:#1f2328; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif; background:var(--bg); color:var(--ink); }
+  header { background:#fff; border-bottom:1px solid var(--line); padding:14px 20px; display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
+  header h1 { font-size:18px; margin:0; }
+  .badge { padding:3px 10px; border-radius:12px; font-size:13px; background:#eee; }
+  .badge.ok { background:#dafbe1; color:var(--ok); }
+  .badge.warn { background:#fff8c5; color:var(--warn); }
+  .badge.crit { background:#ffebe9; color:var(--crit); }
+  button { cursor:pointer; border:1px solid var(--line); background:#fff; border-radius:6px; padding:7px 14px; font-size:14px; }
+  button.primary { background:#0969da; color:#fff; border-color:#0969da; }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  nav { padding:0 20px; background:#fff; border-bottom:1px solid var(--line); display:flex; gap:6px; }
+  nav button { border:none; background:none; padding:12px 14px; border-bottom:2px solid transparent; }
+  nav button.active { border-bottom-color:#0969da; color:#0969da; }
+  main { padding:20px; max-width:1100px; margin:0 auto; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:10px; padding:16px; margin-bottom:16px; }
+  .card h2 { font-size:15px; margin:0 0 10px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); gap:14px; }
+  .site { border:1px solid var(--line); border-radius:10px; padding:14px; }
+  .site h3 { margin:0 0 6px; font-size:15px; }
+  .lvl { font-size:12px; padding:2px 8px; border-radius:10px; }
+  .lvl.ok { background:#dafbe1; color:var(--ok); }
+  .lvl.warn { background:#fff8c5; color:var(--warn); }
+  .lvl.crit { background:#ffebe9; color:var(--crit); }
+  ul.items { margin:8px 0 0; padding-left:18px; font-size:13px; }
+  ul.items li { margin:4px 0; }
+  .muted { color:#57606a; font-size:13px; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th,td { border-bottom:1px solid var(--line); padding:8px 10px; text-align:left; }
+  label { display:block; font-size:13px; margin:8px 0 3px; }
+  input,select,textarea { width:100%; padding:7px 9px; border:1px solid var(--line); border-radius:6px; font-size:14px; }
+  textarea { font-family:monospace; font-size:13px; }
+  .row { display:grid; grid-template-columns:repeat(2,1fr); gap:12px; }
+  .actions { margin-top:14px; display:flex; gap:10px; }
+  .summary { white-space:pre-wrap; font-size:14px; line-height:1.6; }
+  .hidden { display:none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Site Guardian 控制台</h1>
+  <span id="status" class="badge">加载中…</span>
+  <button id="runBtn" class="primary">立即巡检</button>
+  <span id="lastRun" class="muted"></span>
+</header>
+<nav>
+  <button data-tab="overview" class="active">概览</button>
+  <button data-tab="sites">站点管理</button>
+  <button data-tab="config">配置</button>
+  <button data-tab="history">历史报告</button>
+</nav>
+<main>
+  <section id="tab-overview">
+    <div class="card"><h2>巡检综述</h2><div id="summary" class="summary muted">暂无报告</div></div>
+    <div class="card"><h2>整机状态</h2><div id="host"></div></div>
+    <div class="card"><h2>站点状态</h2><div id="sitesBoard" class="grid"></div></div>
+  </section>
+
+  <section id="tab-sites" class="hidden">
+    <div class="card">
+      <h2>站点清单</h2>
+      <table>
+        <thead><tr><th>名称</th><th>域名</th><th>协议</th><th>路径</th><th>期望状态</th><th>启用</th><th>操作</th></tr></thead>
+        <tbody id="siteRows"></tbody>
+      </table>
+      <div class="actions"><button id="addSite">新增站点</button><button id="saveSites" class="primary">保存站点清单</button></div>
+    </div>
+    <div class="card hidden" id="siteForm">
+      <h2 id="siteFormTitle">编辑站点</h2>
+      <div class="row">
+        <div><label>名称</label><input id="s_name"></div>
+        <div><label>域名 *</label><input id="s_domain"></div>
+        <div><label>协议</label><select id="s_scheme"><option>https</option><option>http</option></select></div>
+        <div><label>路径</label><input id="s_path" value="/"></div>
+        <div><label>期望状态码（逗号分隔）</label><input id="s_status" placeholder="200,301,302"></div>
+        <div><label>标签（逗号分隔）</label><input id="s_tags"></div>
+      </div>
+      <label><input type="checkbox" id="s_enabled" checked style="width:auto"> 参与巡检</label>
+      <div class="actions">
+        <button id="siteFormSave" class="primary">确定</button>
+        <button id="siteFormCancel">取消</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="tab-config" class="hidden">
+    <div class="card">
+      <h2>基本与阈值</h2>
+      <div class="row">
+        <div><label>站点/服务器名称</label><input id="c_site_name"></div>
+        <div><label>HTTP 超时（秒）</label><input id="c_http_timeout" type="number"></div>
+        <div><label>磁盘告警 %</label><input id="c_disk_warn" type="number"></div>
+        <div><label>磁盘紧急 %</label><input id="c_disk_crit" type="number"></div>
+        <div><label>可用内存告警（MB）</label><input id="c_mem_warn" type="number"></div>
+        <div><label>可用内存紧急（MB）</label><input id="c_mem_crit" type="number"></div>
+        <div><label>证书告警（天）</label><input id="c_cert_warn" type="number"></div>
+        <div><label>证书紧急（天）</label><input id="c_cert_crit" type="number"></div>
+        <div><label>HTTP 慢响应（秒）</label><input id="c_http_slow" type="number" step="0.1"></div>
+        <div><label>备份告警（小时）</label><input id="c_backup_warn" type="number"></div>
+        <div><label>备份紧急（小时）</label><input id="c_backup_crit" type="number"></div>
+      </div>
+      <label><input type="checkbox" id="c_notify_ok" style="width:auto"> 全部正常时也推送通知</label>
+    </div>
+    <div class="card">
+      <h2>大模型（可选）</h2>
+      <label><input type="checkbox" id="ai_enabled" style="width:auto"> 启用大模型综述</label>
+      <div class="row">
+        <div><label>接口地址 base_url</label><input id="ai_base_url"></div>
+        <div><label>模型名</label><input id="ai_model"></div>
+        <div><label>API Key（保存时留 *** 不覆盖）</label><input id="ai_key"></div>
+        <div><label>超时（秒）</label><input id="ai_timeout" type="number"></div>
+        <div><label>max_tokens</label><input id="ai_tokens" type="number"></div>
+        <div><label>temperature</label><input id="ai_temp" type="number" step="0.1"></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>通知渠道</h2>
+      <div class="row">
+        <div><label>邮件 SMTP 主机</label><input id="em_host"></div>
+        <div><label>SMTP 端口</label><input id="em_port" type="number"></div>
+        <div><label>邮箱账号</label><input id="em_user"></div>
+        <div><label>授权码（*** 不覆盖）</label><input id="em_pass"></div>
+        <div><label>收件人（逗号分隔）</label><input id="em_to"></div>
+        <div><label>Webhook 类型</label><select id="wh_type"><option>wecom</option><option>dingtalk</option><option>feishu</option><option>serverchan</option><option>bark</option><option>telegram</option></select></div>
+        <div><label>Webhook 地址</label><input id="wh_url"></div>
+      </div>
+      <label><input type="checkbox" id="em_enabled" style="width:auto"> 启用邮件</label>
+      <label><input type="checkbox" id="wh_enabled" style="width:auto"> 启用 Webhook</label>
+    </div>
+    <div class="card">
+      <h2>整机采集项（JSON 高级编辑）</h2>
+      <textarea id="system_json" rows="10"></textarea>
+      <div class="actions"><button id="saveConfig" class="primary">保存配置</button></div>
+      <p id="configMsg" class="muted"></p>
+    </div>
+  </section>
+
+  <section id="tab-history" class="hidden">
+    <div class="card">
+      <h2>历史报告</h2>
+      <table>
+        <thead><tr><th>时间</th><th>评级</th><th>站点数</th><th>紧急</th><th>需关注</th><th></th></tr></thead>
+        <tbody id="historyRows"></tbody>
+      </table>
+    </div>
+    <div class="card hidden" id="historyDetail"><h2>报告详情</h2><div id="historyBody" class="summary"></div></div>
+  </section>
+</main>
+
+<script>
+const LEVEL_TEXT = { crit: "紧急", warn: "需关注", ok: "正常" };
+let sites = [];
+let editingIndex = -1;
+
+async function api(url, opts) {
+  const res = await fetch(url, opts);
+  if (res.status === 401) { location.reload(); return null; }
+  return res.json();
+}
+
+// -- Tab 切换 --
+document.querySelectorAll("nav button").forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll("nav button").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    ["overview","sites","config","history"].forEach(t =>
+      document.getElementById("tab-" + t).classList.toggle("hidden", t !== btn.dataset.tab));
+    if (btn.dataset.tab === "overview") loadOverview();
+    if (btn.dataset.tab === "sites") loadSites();
+    if (btn.dataset.tab === "config") loadConfig();
+    if (btn.dataset.tab === "history") loadHistory();
+  };
+});
+
+// -- 状态轮询 --
+async function refreshStatus() {
+  const st = await api("/api/status");
+  if (!st) return;
+  const badge = document.getElementById("status");
+  badge.className = "badge " + (st.running ? "warn" : (st.last_overview ? st.last_overview.overall_level : "ok"));
+  badge.textContent = st.running ? "巡检中…" : (st.error ? "出错" : "空闲");
+  document.getElementById("runBtn").disabled = !!st.running;
+  if (st.finished_at) document.getElementById("lastRun").textContent = "上次完成：" + st.finished_at + (st.error ? "（" + st.error + "）" : "");
+}
+setInterval(refreshStatus, 3000);
+
+document.getElementById("runBtn").onclick = async () => {
+  const r = await api("/api/run", { method: "POST" });
+  if (r && r.started) { refreshStatus(); setTimeout(loadOverview, 1500); }
+};
+
+// -- 概览 --
+function itemList(items) {
+  if (!items || !items.length) return "<li class='muted'>无检查项</li>";
+  return items.map(i => {
+    let extra = "";
+    const samples = (i.detail && i.detail.samples) || [];
+    if (samples.length) extra = samples.slice(0,3).map(s => `<li class="muted">日志：${esc(s)}</li>`).join("");
+    const sug = i.suggestion ? `（建议：${esc(i.suggestion)}）` : "";
+    return `<li><span class="lvl ${i.level}">${LEVEL_TEXT[i.level]||i.level}</span> <b>${esc(i.check)}</b>：${esc(i.message)}${sug}<ul class="items">${extra}</ul></li>`;
+  }).join("");
+}
+
+function renderReport(report) {
+  document.getElementById("summary").textContent = report.ai_summary || "（未配置模型或模型调用失败，以下为规则汇总）";
+  const host = report.host || { items: [] };
+  document.getElementById("host").innerHTML = `<span class="lvl ${host.level}">${LEVEL_TEXT[host.level]||host.level}</span><ul class="items">${itemList(host.items)}</ul>`;
+  const board = document.getElementById("sitesBoard");
+  board.innerHTML = (report.sites || []).map(s => `
+    <div class="site">
+      <h3>${esc(s.name)} <span class="muted">${esc(s.domain)}</span></h3>
+      <span class="lvl ${s.level}">${LEVEL_TEXT[s.level]||s.level}</span>
+      <ul class="items">${itemList(s.items)}</ul>
+    </div>`).join("") || "<p class='muted'>暂无站点</p>";
+}
+
+async function loadOverview() {
+  const r = await api("/api/overview");
+  if (r && r.report && r.report.timestamp) renderReport(r.report);
+  else document.getElementById("summary").textContent = "暂无报告，点「立即巡检」跑一轮。";
+  refreshStatus();
+}
+
+// -- 站点管理 --
+async function loadSites() {
+  const r = await api("/api/sites");
+  sites = (r && r.sites) || [];
+  renderSiteRows();
+}
+
+function renderSiteRows() {
+  const tb = document.getElementById("siteRows");
+  tb.innerHTML = sites.map((s, i) => `
+    <tr>
+      <td>${esc(s.name)}</td><td>${esc(s.domain)}</td><td>${esc(s.scheme||"https")}</td>
+      <td>${esc(s.path||"/")}</td><td>${(s.expected_status||[]).join(",")}</td>
+      <td>${s.enabled !== false ? "是" : "否"}</td>
+      <td><button data-i="${i}" data-a="edit">编辑</button> <button data-i="${i}" data-a="del">删除</button></td>
+    </tr>`).join("");
+  tb.querySelectorAll("button").forEach(b => b.onclick = () => {
+    const i = +b.dataset.i;
+    if (b.dataset.a === "edit") openSiteForm(i);
+    else { sites.splice(i, 1); renderSiteRows(); }
+  });
+}
+
+function openSiteForm(i) {
+  editingIndex = i;
+  const s = i >= 0 ? sites[i] : { name:"", domain:"", scheme:"https", path:"/", expected_status:[200], enabled:true, tags:[] };
+  document.getElementById("siteFormTitle").textContent = i >= 0 ? "编辑站点" : "新增站点";
+  document.getElementById("s_name").value = s.name || "";
+  document.getElementById("s_domain").value = s.domain || "";
+  document.getElementById("s_scheme").value = s.scheme || "https";
+  document.getElementById("s_path").value = s.path || "/";
+  document.getElementById("s_status").value = (s.expected_status || []).join(",");
+  document.getElementById("s_tags").value = (s.tags || []).join(",");
+  document.getElementById("s_enabled").checked = s.enabled !== false;
+  document.getElementById("siteForm").classList.remove("hidden");
+}
+document.getElementById("addSite").onclick = () => openSiteForm(-1);
+document.getElementById("siteFormCancel").onclick = () => document.getElementById("siteForm").classList.add("hidden");
+document.getElementById("siteFormSave").onclick = () => {
+  const domain = document.getElementById("s_domain").value.trim();
+  if (!domain) { alert("域名必填"); return; }
+  const s = {
+    name: document.getElementById("s_name").value.trim() || domain,
+    domain,
+    scheme: document.getElementById("s_scheme").value,
+    path: document.getElementById("s_path").value.trim() || "/",
+    expected_status: document.getElementById("s_status").value.split(",").map(x => parseInt(x.trim()) || 200),
+    tags: document.getElementById("s_tags").value.split(",").map(x => x.trim()).filter(Boolean),
+    enabled: document.getElementById("s_enabled").checked,
+  };
+  if (editingIndex >= 0) sites[editingIndex] = s; else sites.push(s);
+  document.getElementById("siteForm").classList.add("hidden");
+  renderSiteRows();
+};
+document.getElementById("saveSites").onclick = async () => {
+  const r = await api("/api/sites", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({ sites }) });
+  alert(r && r.ok ? "站点清单已保存" : "保存失败：" + (r && r.error || ""));
+};
+
+// -- 配置 --
+let configCache = {};
+async function loadConfig() {
+  const r = await api("/api/config");
+  configCache = r || {};
+  const g = configCache.general || {}, sev = g.severity || {}, ai = configCache.ai || {},
+        em = (configCache.notify||{}).email || {}, wh = (configCache.notify||{}).webhook || {};
+  document.getElementById("c_site_name").value = g.site_name || "";
+  document.getElementById("c_http_timeout").value = g.http_timeout || 15;
+  document.getElementById("c_notify_ok").checked = !!g.notify_on_ok;
+  document.getElementById("c_disk_warn").value = sev.disk_warn_percent ?? 80;
+  document.getElementById("c_disk_crit").value = sev.disk_crit_percent ?? 90;
+  document.getElementById("c_mem_warn").value = sev.mem_avail_warn_mb ?? 300;
+  document.getElementById("c_mem_crit").value = sev.mem_avail_crit_mb ?? 120;
+  document.getElementById("c_cert_warn").value = sev.cert_warn_days ?? 30;
+  document.getElementById("c_cert_crit").value = sev.cert_crit_days ?? 7;
+  document.getElementById("c_http_slow").value = sev.http_slow_seconds ?? 3.0;
+  document.getElementById("c_backup_warn").value = sev.backup_warn_hours ?? 48;
+  document.getElementById("c_backup_crit").value = sev.backup_crit_hours ?? 168;
+  document.getElementById("ai_enabled").checked = !!ai.enabled;
+  document.getElementById("ai_base_url").value = ai.base_url || "";
+  document.getElementById("ai_model").value = ai.model || "";
+  document.getElementById("ai_key").value = ai.api_key || "";
+  document.getElementById("ai_timeout").value = ai.timeout || 30;
+  document.getElementById("ai_tokens").value = ai.max_tokens || 1024;
+  document.getElementById("ai_temp").value = ai.temperature ?? 0.3;
+  document.getElementById("em_enabled").checked = !!em.enabled;
+  document.getElementById("em_host").value = em.host || "";
+  document.getElementById("em_port").value = em.port || 465;
+  document.getElementById("em_user").value = em.username || "";
+  document.getElementById("em_pass").value = em.password || "";
+  document.getElementById("em_to").value = (em.to || []).join(",");
+  document.getElementById("wh_enabled").checked = !!wh.enabled;
+  document.getElementById("wh_type").value = wh.type || "wecom";
+  document.getElementById("wh_url").value = wh.url || "";
+  document.getElementById("system_json").value = JSON.stringify(configCache.system || {}, null, 2);
+}
+
+document.getElementById("saveConfig").onclick = async () => {
+  let system;
+  try { system = JSON.parse(document.getElementById("system_json").value || "{}"); }
+  catch (e) { alert("整机采集项 JSON 格式有误：" + e.message); return; }
+  const sev = {
+    disk_warn_percent: +document.getElementById("c_disk_warn").value,
+    disk_crit_percent: +document.getElementById("c_disk_crit").value,
+    mem_avail_warn_mb: +document.getElementById("c_mem_warn").value,
+    mem_avail_crit_mb: +document.getElementById("c_mem_crit").value,
+    cert_warn_days: +document.getElementById("c_cert_warn").value,
+    cert_crit_days: +document.getElementById("c_cert_crit").value,
+    http_slow_seconds: +document.getElementById("c_http_slow").value,
+    backup_warn_hours: +document.getElementById("c_backup_warn").value,
+    backup_crit_hours: +document.getElementById("c_backup_crit").value,
+  };
+  const body = {
+    general: { site_name: document.getElementById("c_site_name").value,
+               http_timeout: +document.getElementById("c_http_timeout").value,
+               notify_on_ok: document.getElementById("c_notify_ok").checked, severity: sev },
+    ai: { enabled: document.getElementById("ai_enabled").checked,
+          base_url: document.getElementById("ai_base_url").value,
+          model: document.getElementById("ai_model").value,
+          api_key: document.getElementById("ai_key").value,
+          timeout: +document.getElementById("ai_timeout").value,
+          max_tokens: +document.getElementById("ai_tokens").value,
+          temperature: +document.getElementById("ai_temp").value },
+    notify: {
+      cooldown_minutes: (configCache.notify||{}).cooldown_minutes || 60,
+      email: { enabled: document.getElementById("em_enabled").checked,
+               host: document.getElementById("em_host").value, port: +document.getElementById("em_port").value,
+               username: document.getElementById("em_user").value, password: document.getElementById("em_pass").value,
+               from: (configCache.notify||{}).email?.from || document.getElementById("em_user").value,
+               to: document.getElementById("em_to").value.split(",").map(x=>x.trim()).filter(Boolean) },
+      webhook: { enabled: document.getElementById("wh_enabled").checked,
+                 type: document.getElementById("wh_type").value, url: document.getElementById("wh_url").value },
+      sms: (configCache.notify||{}).sms || { enabled:false },
+      file: (configCache.notify||{}).file || { enabled:true },
+    },
+    system,
+  };
+  const r = await api("/api/config", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body) });
+  document.getElementById("configMsg").textContent = r && r.ok ? "配置已保存" : "保存失败：" + (r && r.error || "");
+};
+
+// -- 历史 --
+async function loadHistory() {
+  const r = await api("/api/reports");
+  const rows = (r && r.reports) || [];
+  document.getElementById("historyRows").innerHTML = rows.map(x => `
+    <tr><td>${esc(x.timestamp)}</td><td><span class="lvl ${x.overall_level}">${LEVEL_TEXT[x.overall_level]||x.overall_level}</span></td>
+    <td>${x.site_count}</td><td>${x.crit}</td><td>${x.warn}</td>
+    <td><button data-f="${esc(x.file)}">查看</button></td></tr>`).join("");
+  document.querySelectorAll("#historyRows button").forEach(b => b.onclick = async () => {
+    const d = await api("/api/reports/" + encodeURIComponent(b.dataset.f));
+    if (d && d.report) { renderReportDetail(d.report); document.getElementById("historyDetail").classList.remove("hidden"); }
+  });
+}
+
+function renderReportDetail(report) {
+  let html = `<div class="summary">${esc(report.ai_summary || "规则汇总")}</div>`;
+  html += `<div class="card" style="margin-top:10px"><h2>整机</h2><ul class="items">${itemList((report.host||{}).items)}</ul></div>`;
+  html += (report.sites||[]).map(s => `<div class="site" style="margin-top:10px"><h3>${esc(s.name)}（${esc(s.domain)}）</h3><span class="lvl ${s.level}">${LEVEL_TEXT[s.level]||s.level}</span><ul class="items">${itemList(s.items)}</ul></div>`).join("");
+  document.getElementById("historyBody").innerHTML = html;
+}
+
+function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c])); }
+
+refreshStatus();
+loadOverview();
+</script>
+</body>
+</html>
