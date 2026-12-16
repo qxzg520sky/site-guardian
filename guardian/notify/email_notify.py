@@ -42,5 +42,5 @@ class EmailNotifier(BaseNotifier):
             server.sendmail(sender, receivers, msg.as_string())
             server.quit()
             return True
-        except Exception:
+        except Exception:  # noqa: BLE001
             return False
