@@ -69,7 +69,9 @@
       {"type": "mysql", "host": "127.0.0.1", "port": 3306}
     ],
     "web_error_logs": ["/www/server/nginx/logs/error.log"],
-    "backup_dirs": ["/www/wwwroot/backups"]
+    "backup_dirs": ["/www/wwwroot/backups"],
+    "scan_dirs": ["/www/wwwroot/你的域名"],
+    "scan_exclude": ["vendor", "runtime", "cache", "node_modules"]
   },
   "web": {
     "enabled": true,
