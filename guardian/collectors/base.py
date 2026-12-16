@@ -22,7 +22,7 @@ def run(cmd: List[str], timeout: int = 20) -> Tuple[int, str, str]:
         return 127, "", "command not found: %s" % cmd[0]
     except subprocess.TimeoutExpired:
         return 124, "", "timeout"
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - 采集要容错，不能让一轮巡检崩掉
         return 1, "", str(exc)
 
 
@@ -51,7 +51,7 @@ def http_get(url: str, timeout: int, headers: Dict[str, str]) -> Dict[str, Any]:
         result["final_url"] = url
         result["elapsed"] = round(time.time() - started, 3)
         result["error"] = mask(str(exc))
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         result["status"] = 0
         result["elapsed"] = round(time.time() - started, 3)
         result["error"] = mask(str(exc))
@@ -59,6 +59,6 @@ def http_get(url: str, timeout: int, headers: Dict[str, str]) -> Dict[str, Any]:
 
 
 def parse_size_mb(text: str) -> Optional[float]:
-    """把 free/df 一类文本粗略转成 MB，失败返回 None。"""
+    """把 ``free -m`` / ``df -h`` 一类文本粗略转成 MB，失败返回 None。"""
     m = re.search(r"(\d+(?:\.\d+)?)", text)
     return float(m.group(1)) if m else None
