@@ -17,6 +17,8 @@ DEFAULTS: Dict[str, Any] = {
         "site_name": "生产服务器",
         "report_dir": "reports",
         "http_timeout": 15,
+        # 常驻服务内自动巡检间隔（分钟）；0 表示关闭，只在网页上手动触发
+        "schedule_minutes": 0,
         "discover": {
             "nginx_dirs": [
                 "/www/server/panel/vhost/nginx",
