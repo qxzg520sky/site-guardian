@@ -42,6 +42,11 @@
   .actions { margin-top:14px; display:flex; gap:10px; }
   .summary { white-space:pre-wrap; font-size:14px; line-height:1.6; }
   .hidden { display:none; }
+  .mask { position:fixed; inset:0; background:rgba(31,35,40,.55); display:flex; align-items:center; justify-content:center; z-index:50; padding:20px; }
+  .mask-box { background:#fff; border-radius:12px; padding:24px; width:360px; max-width:94vw; box-shadow:0 12px 32px rgba(31,35,40,.2); }
+  .mask-box h2 { font-size:17px; margin:0 0 6px; }
+  .err { color:#cf222e; font-size:13px; min-height:18px; margin:10px 0 0; }
+  #logoutBtn { margin-left:auto; }
 </style>
 </head>
 <body>
@@ -50,6 +55,8 @@
   <span id="status" class="badge">加载中…</span>
   <button id="runBtn" class="primary">立即巡检</button>
   <span id="lastRun" class="muted"></span>
+  <span id="meUser" class="muted"></span>
+  <button id="logoutBtn">退出登录</button>
 </header>
 <nav>
   <button data-tab="overview" class="active">概览</button>
@@ -155,6 +162,18 @@
   </section>
 </main>
 
+<div id="changeMask" class="mask hidden">
+  <div class="mask-box">
+    <h2>首次登录，请修改密码</h2>
+    <p class="muted">当前仍是默认密码，为保障安全请先设置自己的密码，修改前无法进入面板。</p>
+    <label>原密码</label><input id="p_old" type="password" autocomplete="current-password">
+    <label>新密码（至少 6 位）</label><input id="p_new" type="password" autocomplete="new-password">
+    <label>确认新密码</label><input id="p_confirm" type="password" autocomplete="new-password">
+    <p id="p_err" class="err"></p>
+    <button id="p_save" class="primary" style="width:100%;margin-top:14px">保存新密码</button>
+  </div>
+</div>
+
 <script>
 const LEVEL_TEXT = { crit: "紧急", warn: "需关注", ok: "正常" };
 let sites = [];
@@ -162,9 +181,49 @@ let editingIndex = -1;
 
 async function api(url, opts) {
   const res = await fetch(url, opts);
-  if (res.status === 401) { location.reload(); return null; }
+  if (res.status === 401) { location.href = "/login"; return null; }
   return res.json();
 }
+
+// -- 登录态 / 强制改密 --
+let meInfo = { username: "", must_change: false };
+
+async function loadMe() {
+  const d = await api("/api/me");
+  if (!d) return;
+  meInfo = d;
+  document.getElementById("meUser").textContent = d.username ? ("账号：" + d.username) : "";
+  setMustChange(!!d.must_change);
+}
+
+function setMustChange(on) {
+  document.getElementById("changeMask").classList.toggle("hidden", !on);
+}
+
+document.getElementById("p_save").onclick = async () => {
+  const oldP = document.getElementById("p_old").value;
+  const newP = document.getElementById("p_new").value;
+  const confirmP = document.getElementById("p_confirm").value;
+  const err = document.getElementById("p_err");
+  err.textContent = "";
+  const r = await api("/api/password", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ old_password: oldP, new_password: newP, confirm: confirmP }),
+  });
+  if (r && r.ok) {
+    setMustChange(false);
+    ["p_old", "p_new", "p_confirm"].forEach(id => document.getElementById(id).value = "");
+    loadMe();
+  } else {
+    err.textContent = (r && r.error) || "修改失败";
+  }
+};
+
+document.getElementById("logoutBtn").onclick = async () => {
+  await api("/api/logout", { method: "POST" });
+  location.href = "/login";
+};
 
 // -- Tab 切换 --
 document.querySelectorAll("nav button").forEach(btn => {
@@ -393,8 +452,7 @@ function renderReportDetail(report) {
 
 function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c])); }
 
-refreshStatus();
-loadOverview();
+loadMe().then(() => { refreshStatus(); loadOverview(); });
 </script>
 </body>
 </html>
