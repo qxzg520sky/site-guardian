@@ -7,7 +7,8 @@
 - ``feishu``  飞书群机器人，url 为 hook 地址；
 - ``serverchan`` Server酱，url 为 ``https://sctapi.ftqq.com/<SENDKEY>.send``；
 - ``bark``    Bark，url 为 ``https://api.day.app/<KEY>``；
-- ``telegram`` Telegram 机器人，url 为 ``https://api.telegram.org/bot<TOKEN>``，另填 ``chat_id``。
+- ``telegram`` Telegram 机器人，url 为 ``https://api.telegram.org/bot<TOKEN>``，
+  另填 ``chat_id``。
 """
 
 import urllib.parse
@@ -35,13 +36,16 @@ class WebhookNotifier(BaseNotifier):
         if wh_type == "feishu":
             return post_json(url, {"msg_type": "text", "content": {"text": text}}, timeout=timeout)
         if wh_type == "telegram":
-            return post_json(url, {"chat_id": cfg.get("chat_id", ""), "text": text}, timeout=timeout)
+            return post_json(url, {"chat_id": cfg.get("chat_id", ""), "text": text},
+                             timeout=timeout)
         if wh_type == "serverchan":
             form = urllib.parse.urlencode({"title": title, "desp": body}).encode("utf-8")
-            return self._post_form(url, form, timeout)
+            req_url = url
+            return self._post_form(req_url, form, timeout)
         if wh_type == "bark":
             path = "/".join(urllib.parse.quote(x) for x in (title, body[:500]))
-            return self._get(url.rstrip("/") + "/" + path, timeout)
+            bark_url = url.rstrip("/") + "/" + path
+            return self._get(bark_url, timeout)
         return False
 
     @staticmethod
@@ -52,7 +56,7 @@ class WebhookNotifier(BaseNotifier):
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 return 200 <= resp.getcode() < 300
-        except Exception:
+        except Exception:  # noqa: BLE001
             return False
 
     @staticmethod
@@ -61,5 +65,5 @@ class WebhookNotifier(BaseNotifier):
         try:
             with urllib.request.urlopen(url, timeout=timeout) as resp:
                 return 200 <= resp.getcode() < 300
-        except Exception:
+        except Exception:  # noqa: BLE001
             return False
