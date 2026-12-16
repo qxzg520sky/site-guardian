@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>登录 · Site Guardian</title>
+<style>
+  :root { --line:#d0d7de; --ink:#1f2328; --muted:#57606a; --blue:#0969da; --red:#cf222e; --bg:#f6f8fa; }
+  * { box-sizing: border-box; }
+  body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
+         font-family:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif; background:var(--bg); color:var(--ink); }
+  .box { background:#fff; border:1px solid var(--line); border-radius:12px; padding:28px; width:340px; max-width:92vw;
+         box-shadow:0 8px 24px rgba(31,35,40,.08); }
+  h1 { font-size:19px; margin:0 0 6px; }
+  .muted { color:var(--muted); font-size:13px; margin:0 0 18px; }
+  label { display:block; font-size:13px; margin:12px 0 4px; }
+  input { width:100%; padding:9px 10px; border:1px solid var(--line); border-radius:6px; font-size:14px; }
+  button { width:100%; margin-top:18px; cursor:pointer; border:none; border-radius:6px; padding:10px;
+           background:var(--blue); color:#fff; font-size:15px; }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  .err { color:var(--red); font-size:13px; min-height:18px; margin:10px 0 0; }
+  .hint { margin-top:14px; font-size:12px; color:var(--muted); }
+</style>
+</head>
+<body>
+  <div class="box">
+    <h1>Site Guardian 控制台</h1>
+    <p class="muted">请登录后查看巡检面板</p>
+    <form id="form">
+      <label>用户名</label>
+      <input id="username" autocomplete="username" autofocus>
+      <label>密码</label>
+      <input id="password" type="password" autocomplete="current-password">
+      <p id="err" class="err"></p>
+      <button id="submit" type="submit">登录</button>
+    </form>
+    <p class="hint">首次默认账号 admin，密码 change-me，登录后需修改密码。</p>
+  </div>
+<script>
+  const form = document.getElementById("form");
+  const err = document.getElementById("err");
+  const btn = document.getElementById("submit");
+
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    err.textContent = "";
+    btn.disabled = true;
+    try {
+      const res = await fetch("/api/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          username: document.getElementById("username").value.trim(),
+          password: document.getElementById("password").value,
+        }),
+      });
+      const d = await res.json();
+      if (d.ok) { location.href = "/"; }
+      else { err.textContent = d.error || "登录失败"; btn.disabled = false; }
+    } catch (ex) {
+      err.textContent = "网络错误：" + ex.message;
+      btn.disabled = false;
+    }
+  };
+</script>
+</body>
+</html>

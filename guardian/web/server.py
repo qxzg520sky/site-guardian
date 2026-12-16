@@ -1,24 +1,28 @@
 """内置 Web 控制台后端。
 
-只用 Python 标准库：``http.server`` 提供路由与 Basic Auth，业务逻辑复用
+只用 Python 标准库：``http.server`` 提供路由与会话登录，业务逻辑复用
 ``guardian.main`` 里的采集、分析与通知，不重复实现巡检。
+
+鉴权方式：网页表单登录后下发 ``HttpOnly`` 会话 Cookie，不再使用浏览器
+原生 Basic Auth 弹窗。首次使用默认账号密码登录后，强制改密。
 
 启动::
 
     python3 -m guardian.web.server --config config.json --sites sites.json
 
-默认只监听 ``127.0.0.1``；需要外网访问时，前面挂一层反代并加 Basic Auth，
+默认只监听 ``127.0.0.1``；需要外网访问时，前面挂一层反代，
 或走 SSH 隧道，不要把含密钥的面板直接裸奔到公网。
 """
 
 import argparse
-import base64
 import json
 import os
 import re
+import secrets
 import threading
 import time
 from datetime import datetime
+from http.cookies import SimpleCookie, CookieError
 from typing import Any, Dict, List, Optional, Tuple
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -31,6 +35,11 @@ SECRET_KEYS = {"api_key", "password", "secret", "access_key_secret",
 MASK = "***"
 # 报告文件名白名单，防路径穿越
 REPORT_NAME_RE = re.compile(r"^[A-Za-z0-9_.-]+\.json$")
+# 会话有效期：12 小时
+SESSION_TTL = 12 * 3600
+COOKIE_NAME = "sg_session"
+# 默认初始密码；等于该值时视为首次登录，强制改密
+DEFAULT_PASSWORD = "change-me"
 
 
 def _read_json(path: str) -> Dict[str, Any]:
@@ -72,13 +81,14 @@ def _strip_masked(raw: Dict[str, Any], incoming: Dict[str, Any]) -> Dict[str, An
 
 
 class WebConsole:
-    """控制台业务逻辑与运行状态，Handler 只负责 HTTP 转发。"""
+    """控制台业务逻辑、运行状态与会话，Handler 只负责 HTTP 转发。"""
 
     def __init__(self, config_path: str, sites_path: str):
         self.config_path = config_path
         self.sites_path = sites_path
         self.cfg = Config.load(config_path, sites_path)
         self._lock = threading.Lock()
+        self._sessions: Dict[str, float] = {}
         self._state: Dict[str, Any] = {
             "running": False,
             "started_at": "",
@@ -86,6 +96,69 @@ class WebConsole:
             "error": "",
             "last_overview": None,
         }
+
+    # -- 会话 --
+
+    def create_session(self) -> str:
+        token = secrets.token_hex(16)
+        self._purge_sessions()
+        self._sessions[token] = time.time() + SESSION_TTL
+        return token
+
+    def _purge_sessions(self) -> None:
+        now = time.time()
+        for t in list(self._sessions):
+            if self._sessions[t] < now:
+                self._sessions.pop(t, None)
+
+    def validate_session(self, token: Optional[str]) -> bool:
+        if not token:
+            return False
+        self._purge_sessions()
+        return token in self._sessions
+
+    def destroy_session(self, token: Optional[str]) -> None:
+        if token:
+            self._sessions.pop(token, None)
+
+    # -- 登录 / 改密 --
+
+    def check_login(self, username: str, password: str) -> bool:
+        web = self.cfg.web
+        return (secrets.compare_digest(username or "", web.get("username", "admin"))
+                and secrets.compare_digest(password or "", web.get("password", "")))
+
+    def must_change_password(self) -> bool:
+        web = self.cfg.web
+        if web.get("must_change_password", False):
+            return True
+        if web.get("password", "") == DEFAULT_PASSWORD:
+            return True
+        return False
+
+    def me(self) -> Dict[str, Any]:
+        return {
+            "username": self.cfg.web.get("username", "admin"),
+            "must_change": self.must_change_password(),
+        }
+
+    def change_password(self, old: str, new: str, confirm: str) -> Tuple[bool, str]:
+        web = self.cfg.web
+        if not secrets.compare_digest(old or "", web.get("password", "")):
+            return False, "原密码不正确"
+        if len(new or "") < 6:
+            return False, "新密码至少 6 位"
+        if new != confirm:
+            return False, "两次输入的新密码不一致"
+        if secrets.compare_digest(new or "", web.get("password", "")):
+            return False, "新密码不能与原密码相同"
+        raw = _read_json(self.config_path)
+        raw.setdefault("web", {})
+        raw["web"]["password"] = new
+        raw["web"]["must_change_password"] = False
+        _write_json(self.config_path, raw)
+        self.cfg = Config.load(self.config_path, self.sites_path)
+        return True, "密码已修改"
 
     # -- 配置 / 站点读写 --
 
@@ -208,11 +281,14 @@ class Handler(BaseHTTPRequestHandler):
 
     # -- 基础工具 --
 
-    def _send_json(self, payload: Dict[str, Any], status: int = 200) -> None:
+    def _send_json(self, payload: Dict[str, Any], status: int = 200,
+                   set_cookie: Optional[str] = None) -> None:
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
+        if set_cookie:
+            self.send_header("Set-Cookie", set_cookie)
         self.end_headers()
         self.wfile.write(body)
 
@@ -224,6 +300,12 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _redirect(self, location: str) -> None:
+        self.send_response(302)
+        self.send_header("Location", location)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
     def _read_body(self) -> Dict[str, Any]:
         length = int(self.headers.get("Content-Length", 0) or 0)
         if length <= 0:
@@ -234,26 +316,43 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, UnicodeDecodeError):
             return {}
 
-    def _authorized(self) -> bool:
-        web = self.console.cfg.web
-        if not web.get("enabled", True):
-            return True
-        auth = self.headers.get("Authorization", "")
-        if not auth.startswith("Basic "):
-            return False
+    def _cookie(self, name: str) -> Optional[str]:
+        header = self.headers.get("Cookie", "")
+        if not header:
+            return None
         try:
-            decoded = base64.b64decode(auth[6:]).decode("utf-8")
-            user, _, password = decoded.partition(":")
-        except (ValueError, UnicodeDecodeError):
-            return False
-        return user == web.get("username", "admin") and password == web.get("password", "")
+            jar = SimpleCookie()
+            jar.load(header)
+            if name in jar:
+                return jar[name].value
+        except (CookieError, AttributeError):
+            return None
+        return None
 
-    def _require_auth(self) -> bool:
-        if self._authorized():
+    def _session_token(self) -> Optional[str]:
+        return self._cookie(COOKIE_NAME)
+
+    def _authenticated(self) -> bool:
+        if not self.console.cfg.web.get("enabled", True):
             return True
-        self.send_response(401)
-        self.send_header("WWW-Authenticate", 'Basic realm="Site Guardian"')
-        self.end_headers()
+        return self.console.validate_session(self._session_token())
+
+    @staticmethod
+    def _is_public(path: str, method: str) -> bool:
+        if method == "GET" and path == "/login":
+            return True
+        if method == "POST" and path == "/api/login":
+            return True
+        return False
+
+    def _guard(self, path: str, method: str) -> bool:
+        """未登录时：页面跳登录页，接口返回 401。返回是否放行。"""
+        if self._is_public(path, method) or self._authenticated():
+            return True
+        if path.startswith("/api/"):
+            self._send_json({"error": "unauthorized"}, 401)
+        else:
+            self._redirect("/login")
         return False
 
     def log_message(self, fmt: str, *args: Any) -> None:  # 静默默认访问日志
@@ -262,11 +361,15 @@ class Handler(BaseHTTPRequestHandler):
     # -- 路由 --
 
     def do_GET(self) -> None:
-        if not self._require_auth():
-            return
         path = urllib_parse_path(self.path)
+        if not self._guard(path, "GET"):
+            return
         if path in ("/", "/index.html"):
             self._serve_index()
+        elif path == "/login":
+            self._serve_login()
+        elif path == "/api/me":
+            self._send_json(self.console.me())
         elif path == "/api/status":
             self._send_json(self.console.status())
         elif path == "/api/overview":
@@ -289,11 +392,30 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json({"error": "未找到接口"}, 404)
 
     def do_POST(self) -> None:
-        if not self._require_auth():
-            return
         path = urllib_parse_path(self.path)
+        if not self._guard(path, "POST"):
+            return
         body = self._read_body()
-        if path == "/api/run":
+        if path == "/api/login":
+            if self.console.check_login(body.get("username", ""), body.get("password", "")):
+                token = self.console.create_session()
+                cookie = (f"{COOKIE_NAME}={token}; HttpOnly; Path=/; "
+                           f"SameSite=Lax; Max-Age={SESSION_TTL}")
+                self._send_json({"ok": True,
+                                 "must_change": self.console.must_change_password()},
+                                200, set_cookie=cookie)
+            else:
+                self._send_json({"ok": False, "error": "账号或密码错误"}, 401)
+        elif path == "/api/logout":
+            self.console.destroy_session(self._session_token())
+            clear = f"{COOKIE_NAME}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax"
+            self._send_json({"ok": True}, 200, set_cookie=clear)
+        elif path == "/api/password":
+            ok, msg = self.console.change_password(
+                body.get("old_password", ""), body.get("new_password", ""),
+                body.get("confirm", ""))
+            self._send_json({"ok": ok, "error": "" if ok else msg}, 200 if ok else 400)
+        elif path == "/api/run":
             ok, msg = self.console.trigger_run()
             self._send_json({"started": ok, "message": msg}, 200 if ok else 409)
         elif path == "/api/sites":
@@ -311,11 +433,22 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self._send_json({"error": "未找到接口"}, 404)
 
+    def _static_path(self, name: str) -> str:
+        return os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                            "static", name)
+
     def _serve_index(self) -> None:
-        static = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                              "static", "index.html")
+        static = self._static_path("index.html")
         if not os.path.exists(static):
             self._send_html("<h1>index.html 缺失</h1>")
+            return
+        with open(static, "r", encoding="utf-8") as f:
+            self._send_html(f.read())
+
+    def _serve_login(self) -> None:
+        static = self._static_path("login.html")
+        if not os.path.exists(static):
+            self._send_html("<h1>login.html 缺失</h1>")
             return
         with open(static, "r", encoding="utf-8") as f:
             self._send_html(f.read())
@@ -340,7 +473,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     server = ThreadingHTTPServer((host, port), handler)
     print(f"Site Guardian 控制台已启动：http://{host}:{port}")
     if host == "127.0.0.1":
-        print("仅本机可访问；外网请走反代加密码或 SSH 隧道。")
+        print("仅本机可访问；外网请走反代，或 SSH 隧道。")
     try:
         server.serve_forever()
     except KeyboardInterrupt:
