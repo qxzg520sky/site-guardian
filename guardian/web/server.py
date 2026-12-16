@@ -28,6 +28,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from ..config import Config
 from .. import main as main_mod
+from .. import discovery
 
 # 回显时打码的敏感字段名（小写匹配）
 SECRET_KEYS = {"api_key", "password", "secret", "access_key_secret",
@@ -176,10 +177,10 @@ class WebConsole:
     def load_sites(self) -> Dict[str, Any]:
         return _read_json(self.sites_path)
 
-    def save_sites(self, body: Dict[str, Any]) -> None:
-        sites = body.get("sites", [])
+    @staticmethod
+    def _normalize_sites(sites: Any) -> List[Dict[str, Any]]:
         normalized: List[Dict[str, Any]] = []
-        for s in sites:
+        for s in sites or []:
             if not isinstance(s, dict) or not s.get("domain"):
                 continue
             s.setdefault("name", s["domain"])
@@ -189,8 +190,68 @@ class WebConsole:
             s.setdefault("enabled", True)
             s.setdefault("tags", [])
             normalized.append(s)
+        return normalized
+
+    def save_sites(self, body: Dict[str, Any]) -> None:
+        normalized = self._normalize_sites(body.get("sites", []))
         _write_json(self.sites_path, {"sites": normalized})
         self.cfg = Config.load(self.config_path, self.sites_path)
+
+    def discover_sites(self) -> Dict[str, Any]:
+        existing = {s["domain"] for s in self.cfg.sites}
+        cfg = self.cfg.general.get("discover", {})
+        result = discovery.discover(cfg, existing)
+        return {"environment": result["environment"],
+                "candidates": result["candidates"],
+                "existing": sorted(existing)}
+
+    def import_sites(self, domains: List[str]) -> Dict[str, Any]:
+        raw = _read_json(self.sites_path)
+        sites = raw.get("sites", [])
+        existing = {s.get("domain") for s in sites if isinstance(s, dict)}
+        cfg = self.cfg.general.get("discover", {})
+        result = discovery.discover(cfg, existing)
+        candidates = {c["domain"]: c for c in result["candidates"]}
+        added: List[str] = []
+        skipped: List[str] = []
+        new_roots: List[str] = []
+        for d in domains or []:
+            d = (d or "").strip().lower()
+            if not d:
+                continue
+            if d in existing or d not in candidates:
+                skipped.append(d)
+                continue
+            c = candidates[d]
+            sites.append({
+                "name": c["name"],
+                "domain": c["domain"],
+                "scheme": c["scheme"],
+                "path": c["path"],
+                "expected_status": list(c["expected_status"]),
+                "enabled": c["enabled"],
+                "tags": list(c["tags"]),
+            })
+            existing.add(d)
+            added.append(d)
+            if c.get("root") and c["root"] not in new_roots:
+                new_roots.append(c["root"])
+        normalized = self._normalize_sites(sites)
+        _write_json(self.sites_path, {"sites": normalized})
+
+        # 新纳入站点的根目录自动加入 WebShell 查杀扫描范围（去重，不覆盖已有）
+        if new_roots:
+            raw_cfg = _read_json(self.config_path)
+            sys_cfg = raw_cfg.setdefault("system", {})
+            scan_dirs = sys_cfg.get("scan_dirs", [])
+            for root in new_roots:
+                if root not in scan_dirs:
+                    scan_dirs.append(root)
+            sys_cfg["scan_dirs"] = scan_dirs
+            _write_json(self.config_path, raw_cfg)
+
+        self.cfg = Config.load(self.config_path, self.sites_path)
+        return {"added": added, "skipped": skipped, "scan_dirs": new_roots}
 
     # -- 巡检任务 --
 
@@ -377,6 +438,8 @@ class Handler(BaseHTTPRequestHandler):
                              "status": self.console.status()})
         elif path == "/api/sites":
             self._send_json(self.console.load_sites())
+        elif path == "/api/discover":
+            self._send_json(self.console.discover_sites())
         elif path == "/api/config":
             self._send_json(self.console.load_config_view())
         elif path == "/api/reports":
@@ -422,6 +485,12 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 self.console.save_sites(body)
                 self._send_json({"ok": True})
+            except (OSError, ValueError) as exc:
+                self._send_json({"ok": False, "error": str(exc)}, 500)
+        elif path == "/api/sites/import":
+            try:
+                result = self.console.import_sites(body.get("domains", []))
+                self._send_json({"ok": True, **result})
             except (OSError, ValueError) as exc:
                 self._send_json({"ok": False, "error": str(exc)}, 500)
         elif path == "/api/config":
