@@ -331,7 +331,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--sites", default="sites.json")
     args = parser.parse_args(argv)
 
-    console = WebConsole(args.config, args.sites_path)
+    console = WebConsole(args.config, args.sites)
     web = console.cfg.web
     host = web.get("host", "127.0.0.1")
     port = int(web.get("port", 8765))
