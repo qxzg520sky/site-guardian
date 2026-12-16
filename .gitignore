@@ -5,6 +5,7 @@ sites.json
 # 巡检报告与运行状态
 reports/*.md
 reports/*.json
+reports/*.log
 reports/.state.json
 !reports/.gitkeep
 
