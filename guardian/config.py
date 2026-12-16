@@ -17,6 +17,23 @@ DEFAULTS: Dict[str, Any] = {
         "site_name": "生产服务器",
         "report_dir": "reports",
         "http_timeout": 15,
+        "discover": {
+            "nginx_dirs": [
+                "/www/server/panel/vhost/nginx",
+                "/etc/nginx/conf.d",
+                "/etc/nginx/sites-enabled",
+                "/usr/local/nginx/conf/vhost",
+            ],
+            "apache_dirs": [
+                "/etc/apache2/sites-enabled",
+                "/etc/httpd/conf.d",
+                "/www/server/panel/vhost/apache",
+            ],
+            "webroot_dirs": [
+                "/www/wwwroot", "/var/www/html", "/srv/www", "/home/wwwroot", "/var/www",
+            ],
+            "include_dir_fallback": True,
+        },
         "request_headers": {"User-Agent": "SiteGuardian/1.0 (+uptime monitor)"},
         "severity": {
             "disk_warn_percent": 80,
