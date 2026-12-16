@@ -74,7 +74,8 @@
   "web": {
     "enabled": true,
     "username": "admin",
-    "password": "请改成强密码",
+    "password": "change-me",
+    "must_change_password": true,
     "host": "127.0.0.1",
     "port": 8765
   }

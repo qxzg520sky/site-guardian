@@ -57,8 +57,9 @@ site-guardian/
 │   │   ├── sms_notify.py
 │   │   └── file_notify.py
 │   └── web/
-│       ├── server.py         # 内置网页面板后端（标准库 http.server）
-│       └── static/index.html # 控制台单页前端
+│       ├── server.py         # 内置网页面板后端（标准库 http.server + 会话登录）
+│       ├── static/index.html # 控制台主面板前端
+│       └── static/login.html # 网页登录页
 ├── scripts/
 │   ├── install-cron.sh       # cron 安装脚本（幂等）
 │   ├── install-service.sh     # systemd 常驻服务安装脚本（幂等）
@@ -124,7 +125,7 @@ cat reports/$(date +%F).md
 python3 -m guardian.web.server --config config.json --sites sites.json
 ```
 
-默认监听 `127.0.0.1:8765`，用 Basic Auth 登录（账号密码在 `config.json -> web`）。页面提供：
+默认监听 `127.0.0.1:8765`，用**网页表单**登录（不是浏览器弹窗）：登录成功后下发 `HttpOnly` 会话 Cookie，右上角可退出登录。首次默认账号 `admin`、密码 `change-me`，登录后强制改成自己的密码。页面提供：
 
 - **概览**：整机与各站点状态卡片，绿 / 黄 / 红标出 正常 / 需关注 / 紧急，展示大模型或规则综述；
 - **站点管理**：表单增删改站点，保存回写 `sites.json`，不用手改 JSON；
@@ -132,7 +133,7 @@ python3 -m guardian.web.server --config config.json --sites sites.json
 - **立即巡检**：后台跑一轮，页面轮询结果，不卡死；
 - **历史报告**：回看每一轮报告的检查项详情与日志采样。
 
-> 面板能看到站点状态和配置里的密钥，**不要裸奔到公网**。默认只绑本机；外网访问请走宝塔/Nginx 反代并再加一层认证，或用 SSH 隧道转发端口。
+> 面板能看到站点状态和配置里的密钥，**不要裸奔到公网**。默认只绑本机；外网访问请走宝塔/Nginx 反代，或用 SSH 隧道转发端口。
 
 ### 6. 常驻运行（生产推荐）
 
@@ -224,9 +225,10 @@ location / {
 
 | 字段 | 默认 | 含义 |
 |---|---|---|
-| `enabled` | `true` | 是否启用 Basic Auth 登录；关闭后面板不校验（仅限内网调试） |
+| `enabled` | `true` | 是否启用登录校验；关闭后面板不校验（仅限内网调试） |
 | `username` | `admin` | 控制台登录账号 |
-| `password` | `change-me` | 控制台登录密码，**部署前务必改掉** |
+| `password` | `change-me` | 控制台登录密码；默认初始密码，首次登录强制修改 |
+| `must_change_password` | `true` | 为 `true` 时登录后强制先改密；改密成功自动写回 `false` |
 | `host` | `127.0.0.1` | 监听地址，建议保持本机回环 |
 | `port` | `8765` | 监听端口 |
 
