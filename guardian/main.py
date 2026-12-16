@@ -2,9 +2,9 @@
 
 用法示例::
 
-    python3 -m guardian.main --config config.json --sites sites.json
-    python3 -m guardian.main --dry-run
-    python3 -m guardian.main --only example.com
+    python3 guardian/main.py --config config.json --sites sites.json
+    python3 guardian/main.py --dry-run          # 只落报告，不推送
+    python3 guardian/main.py --only example.com # 只巡检单个站点
 
 退出码：0 全部正常；1 存在需关注；2 存在紧急项；3 配置/运行错误。
 """
@@ -13,13 +13,13 @@ import argparse
 import os
 import sys
 from datetime import datetime
-from typing import List
+from typing import Any, Dict, List
 
 from . import report as report_mod
 from .analyzer import ai, rules
 from .collectors import (
     backup_check, cert_check, database_check, http_check,
-    process_check, system_check, weblog_check,
+    process_check, system_check, weblog_check, webshell_check,
 )
 from .config import Config
 from .models import HostResult, Report, SiteResult
@@ -54,6 +54,8 @@ def _collect_host(cfg: Config) -> HostResult:
     for item in backup_check.check_backups(system, severity):
         host.add(item)
     for item in weblog_check.check_web_logs(system):
+        host.add(item)
+    for item in webshell_check.check_webshells(system):
         host.add(item)
     return host
 
@@ -111,6 +113,7 @@ def _notify(cfg: Config, report: Report, dry_run: bool) -> None:
     if dry_run:
         return
 
+    # 全正常时默认不推送；需要每次都收到可在 general.notify_on_ok 开启
     notify_on_ok = bool(cfg.general.get("notify_on_ok", False))
     if not findings and not notify_on_ok:
         return
@@ -150,7 +153,7 @@ def main(argv: List[str]) -> int:
     try:
         report = run(cfg, dry_run=args.dry_run, no_ai=args.no_ai, only=args.only)
         _notify(cfg, report, dry_run=args.dry_run)
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - 顶层兜底，避免 cron 静默失败
         print(f"巡检运行出错: {exc}", file=sys.stderr)
         return 3
 
