@@ -38,7 +38,7 @@ def check_http(site: Dict[str, Any], general: Dict[str, Any]) -> CheckItem:
     if elapsed >= slow:
         item.level = "warn"
         item.message = detail + "，响应偏慢"
-        item.suggestion = "检查数据库慢查询、进程负载、静态资源与缓存命中率。"
+        item.suggestion = "检查数据库慢查询、PHP/进程负载、静态资源与缓存命中率。"
         return item
 
     item.level = "ok"
