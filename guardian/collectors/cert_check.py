@@ -12,6 +12,7 @@ def _days_left(not_after: Optional[str]) -> Optional[float]:
     if not not_after:
         return None
     try:
+        # OpenSSL 返回格式：'Dec 31 23:59:59 2027 GMT'
         expire = datetime.strptime(not_after, "%b %d %H:%M:%S %Y %Z")
         return (expire - datetime.utcnow()).total_seconds() / 86400
     except ValueError:
@@ -56,7 +57,7 @@ def check_cert(site: Dict[str, Any], severity: Dict[str, Any]) -> CheckItem:
         else:
             item.level = "ok"
             item.message = f"证书有效，剩余约 {days:.0f} 天"
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         item.level = "crit"
         item.message = f"证书读取失败：{exc}"
         item.suggestion = "确认 443 端口开放、证书链完整；若用 CDN 请在 CDN 侧检查。"
