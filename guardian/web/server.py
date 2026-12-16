@@ -96,7 +96,11 @@ class WebConsole:
             "finished_at": "",
             "error": "",
             "last_overview": None,
+            "last_finished_ts": 0.0,
+            "next_run_at": "",
         }
+        self._scheduler = threading.Thread(target=self._scheduler_loop, daemon=True)
+        self._scheduler.start()
 
     # -- 会话 --
 
@@ -287,6 +291,38 @@ class WebConsole:
         finally:
             with self._lock:
                 self._state["running"] = False
+                self._state["last_finished_ts"] = time.time()
+
+    def _scheduler_loop(self) -> None:
+        """后台定时巡检：按 ``general.schedule_minutes`` 间隔自动触发。
+
+        只在当前空闲时跑，避免与手动巡检重入；配置每次循环重读，改完间隔即时生效。
+        间隔为 0（默认）表示关闭自动巡检，仅网页手动触发。
+        """
+        while True:
+            time.sleep(30)
+            try:
+                cfg = Config.load(self.config_path, self.sites_path)
+                mins = int(cfg.general.get("schedule_minutes", 0) or 0)
+                if mins <= 0:
+                    with self._lock:
+                        self._state["next_run_at"] = ""
+                    continue
+                now = time.time()
+                due = False
+                with self._lock:
+                    if self._state["running"]:
+                        continue
+                    last = float(self._state.get("last_finished_ts") or 0)
+                    next_ts = last + mins * 60 if last else now + mins * 60
+                    self._state["next_run_at"] = datetime.fromtimestamp(
+                        next_ts).strftime("%Y-%m-%d %H:%M:%S")
+                    if now >= next_ts:
+                        due = True
+                if due:
+                    self.trigger_run()
+            except Exception:
+                continue
 
     # -- 历史报告 --
 
