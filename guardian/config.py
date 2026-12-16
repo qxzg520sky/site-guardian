@@ -51,6 +51,8 @@ DEFAULTS: Dict[str, Any] = {
         "php_fpm_processes": [],
         "web_error_logs": [],
         "backup_dirs": [],
+        "scan_dirs": [],
+        "scan_exclude": [],
     },
     "web": {
         "enabled": True,
