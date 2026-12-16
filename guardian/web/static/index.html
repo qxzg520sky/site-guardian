@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Site Guardian 控制台</title>
+<title>Site Guardian Console</title>
 <style>
   :root { --ok:#1a7f37; --warn:#9a6700; --crit:#cf222e; --bg:#f6f8fa; --line:#d0d7de; --ink:#1f2328; }
   * { box-sizing: border-box; }
@@ -48,146 +48,305 @@
   .mask-box h2 { font-size:17px; margin:0 0 6px; }
   .err { color:#cf222e; font-size:13px; min-height:18px; margin:10px 0 0; }
   #logoutBtn { margin-left:auto; }
+  #langBtn { margin-left:0; }
 </style>
 </head>
 <body>
 <header>
-  <h1>Site Guardian 控制台</h1>
+  <h1 data-i18n="app_title">Site Guardian 控制台</h1>
   <span id="status" class="badge">加载中…</span>
-  <button id="runBtn" class="primary">立即巡检</button>
+  <button id="runBtn" class="primary" data-i18n="run_now">立即巡检</button>
   <span id="lastRun" class="muted"></span>
   <span id="meUser" class="muted"></span>
-  <button id="logoutBtn">退出登录</button>
+  <button id="langBtn">EN</button>
+  <button id="logoutBtn" data-i18n="logout">退出登录</button>
 </header>
 <nav>
-  <button data-tab="overview" class="active">概览</button>
-  <button data-tab="sites">站点管理</button>
-  <button data-tab="config">配置</button>
-  <button data-tab="history">历史报告</button>
+  <button data-tab="overview" class="active" data-i18n="tab_overview">概览</button>
+  <button data-tab="sites" data-i18n="tab_sites">站点管理</button>
+  <button data-tab="config" data-i18n="tab_config">配置</button>
+  <button data-tab="history" data-i18n="tab_history">历史报告</button>
 </nav>
 <main>
   <section id="tab-overview">
-    <div class="card"><h2>巡检综述</h2><div id="summary" class="summary muted">暂无报告</div></div>
-    <div class="card"><h2>整机状态</h2><div id="host"></div></div>
-    <div class="card"><h2>站点状态</h2><div id="sitesBoard" class="grid"></div></div>
+    <div class="card"><h2 data-i18n="summary">巡检综述</h2><div id="summary" class="summary muted">暂无报告</div></div>
+    <div class="card"><h2 data-i18n="host">整机状态</h2><div id="host"></div></div>
+    <div class="card"><h2 data-i18n="sites_board">站点状态</h2><div id="sitesBoard" class="grid"></div></div>
   </section>
 
   <section id="tab-sites" class="hidden">
     <div class="card">
-      <h2>站点清单</h2>
+      <h2 data-i18n="site_list">站点清单</h2>
       <table>
-        <thead><tr><th>名称</th><th>域名</th><th>协议</th><th>路径</th><th>期望状态</th><th>启用</th><th>操作</th></tr></thead>
+        <thead><tr>
+          <th data-i18n="col_name">名称</th><th data-i18n="col_domain">域名</th>
+          <th data-i18n="col_scheme">协议</th><th data-i18n="col_path">路径</th>
+          <th data-i18n="col_status">期望状态</th><th data-i18n="col_enabled">启用</th>
+          <th data-i18n="col_actions">操作</th>
+        </tr></thead>
         <tbody id="siteRows"></tbody>
       </table>
-      <div class="actions"><button id="addSite">新增站点</button><button id="saveSites" class="primary">保存站点清单</button></div>
+      <div class="actions"><button id="discoverBtn" data-i18n="discover_btn">扫描发现</button><button id="addSite" data-i18n="add_site">新增站点</button><button id="saveSites" class="primary" data-i18n="save_sites">保存站点清单</button></div>
+    </div>
+    <div class="card hidden" id="discoverCard">
+      <h2 data-i18n="discover_title">环境发现的候选站点</h2>
+      <p class="muted" data-i18n="discover_desc">扫描面板站点配置与网站根目录，勾选后一键纳入巡检；已在清单中的不会被重复导入。</p>
+      <p id="discoverEnv" class="muted"></p>
+      <table>
+        <thead><tr>
+          <th style="width:36px"><input type="checkbox" id="discoverAll"></th>
+          <th data-i18n="col_domain">域名</th><th data-i18n="col_source">来源</th>
+          <th data-i18n="col_root">根目录</th><th data-i18n="col_status">状态</th>
+        </tr></thead>
+        <tbody id="discoverRows"></tbody>
+      </table>
+      <div class="actions"><button id="importSites" class="primary" data-i18n="import_selected">纳入选中</button><button id="discoverRefresh" data-i18n="refresh">刷新</button></div>
     </div>
     <div class="card hidden" id="siteForm">
-      <h2 id="siteFormTitle">编辑站点</h2>
+      <h2 id="siteFormTitle" data-i18n="edit_site">编辑站点</h2>
       <div class="row">
-        <div><label>名称</label><input id="s_name"></div>
-        <div><label>域名 *</label><input id="s_domain"></div>
-        <div><label>协议</label><select id="s_scheme"><option>https</option><option>http</option></select></div>
-        <div><label>路径</label><input id="s_path" value="/"></div>
-        <div><label>期望状态码（逗号分隔）</label><input id="s_status" placeholder="200,301,302"></div>
-        <div><label>标签（逗号分隔）</label><input id="s_tags"></div>
+        <div><label data-i18n="f_name">名称</label><input id="s_name"></div>
+        <div><label data-i18n="f_domain">域名 *</label><input id="s_domain"></div>
+        <div><label data-i18n="f_scheme">协议</label><select id="s_scheme"><option>https</option><option>http</option></select></div>
+        <div><label data-i18n="f_path">路径</label><input id="s_path" value="/"></div>
+        <div><label data-i18n="f_status">期望状态码（逗号分隔）</label><input id="s_status" placeholder="200,301,302"></div>
+        <div><label data-i18n="f_tags">标签（逗号分隔）</label><input id="s_tags"></div>
       </div>
-      <label><input type="checkbox" id="s_enabled" checked style="width:auto"> 参与巡检</label>
+      <label><input type="checkbox" id="s_enabled" checked style="width:auto"> <span data-i18n="f_enabled">参与巡检</span></label>
       <div class="actions">
-        <button id="siteFormSave" class="primary">确定</button>
-        <button id="siteFormCancel">取消</button>
+        <button id="siteFormSave" class="primary" data-i18n="ok">确定</button>
+        <button id="siteFormCancel" data-i18n="cancel">取消</button>
       </div>
     </div>
   </section>
 
   <section id="tab-config" class="hidden">
     <div class="card">
-      <h2>基本与阈值</h2>
+      <h2 data-i18n="cfg_basic">基本与阈值</h2>
       <div class="row">
-        <div><label>站点/服务器名称</label><input id="c_site_name"></div>
-        <div><label>HTTP 超时（秒）</label><input id="c_http_timeout" type="number"></div>
-        <div><label>磁盘告警 %</label><input id="c_disk_warn" type="number"></div>
-        <div><label>磁盘紧急 %</label><input id="c_disk_crit" type="number"></div>
-        <div><label>可用内存告警（MB）</label><input id="c_mem_warn" type="number"></div>
-        <div><label>可用内存紧急（MB）</label><input id="c_mem_crit" type="number"></div>
-        <div><label>证书告警（天）</label><input id="c_cert_warn" type="number"></div>
-        <div><label>证书紧急（天）</label><input id="c_cert_crit" type="number"></div>
-        <div><label>HTTP 慢响应（秒）</label><input id="c_http_slow" type="number" step="0.1"></div>
-        <div><label>备份告警（小时）</label><input id="c_backup_warn" type="number"></div>
-        <div><label>备份紧急（小时）</label><input id="c_backup_crit" type="number"></div>
+        <div><label data-i18n="c_site_name">站点/服务器名称</label><input id="c_site_name"></div>
+        <div><label data-i18n="c_http_timeout">HTTP 超时（秒）</label><input id="c_http_timeout" type="number"></div>
+        <div><label data-i18n="c_disk_warn">磁盘告警 %</label><input id="c_disk_warn" type="number"></div>
+        <div><label data-i18n="c_disk_crit">磁盘紧急 %</label><input id="c_disk_crit" type="number"></div>
+        <div><label data-i18n="c_mem_warn">可用内存告警（MB）</label><input id="c_mem_warn" type="number"></div>
+        <div><label data-i18n="c_mem_crit">可用内存紧急（MB）</label><input id="c_mem_crit" type="number"></div>
+        <div><label data-i18n="c_cert_warn">证书告警（天）</label><input id="c_cert_warn" type="number"></div>
+        <div><label data-i18n="c_cert_crit">证书紧急（天）</label><input id="c_cert_crit" type="number"></div>
+        <div><label data-i18n="c_http_slow">HTTP 慢响应（秒）</label><input id="c_http_slow" type="number" step="0.1"></div>
+        <div><label data-i18n="c_backup_warn">备份告警（小时）</label><input id="c_backup_warn" type="number"></div>
+        <div><label data-i18n="c_backup_crit">备份紧急（小时）</label><input id="c_backup_crit" type="number"></div>
       </div>
-      <label><input type="checkbox" id="c_notify_ok" style="width:auto"> 全部正常时也推送通知</label>
+      <label><input type="checkbox" id="c_notify_ok" style="width:auto"> <span data-i18n="c_notify_ok">全部正常时也推送通知</span></label>
     </div>
     <div class="card">
-      <h2>大模型（可选）</h2>
-      <label><input type="checkbox" id="ai_enabled" style="width:auto"> 启用大模型综述</label>
+      <h2 data-i18n="ai_title">大模型（可选）</h2>
+      <label><input type="checkbox" id="ai_enabled" style="width:auto"> <span data-i18n="ai_enabled">启用大模型综述</span></label>
       <div class="row">
-        <div><label>接口地址 base_url</label><input id="ai_base_url"></div>
-        <div><label>模型名</label><input id="ai_model"></div>
-        <div><label>API Key（保存时留 *** 不覆盖）</label><input id="ai_key"></div>
-        <div><label>超时（秒）</label><input id="ai_timeout" type="number"></div>
+        <div><label data-i18n="ai_base_url">接口地址 base_url</label><input id="ai_base_url"></div>
+        <div><label data-i18n="ai_model">模型名</label><input id="ai_model"></div>
+        <div><label data-i18n="ai_key">API Key（保存时留 *** 不覆盖）</label><input id="ai_key"></div>
+        <div><label data-i18n="ai_timeout">超时（秒）</label><input id="ai_timeout" type="number"></div>
         <div><label>max_tokens</label><input id="ai_tokens" type="number"></div>
         <div><label>temperature</label><input id="ai_temp" type="number" step="0.1"></div>
       </div>
     </div>
     <div class="card">
-      <h2>通知渠道</h2>
+      <h2 data-i18n="notify_title">通知渠道</h2>
       <div class="row">
-        <div><label>邮件 SMTP 主机</label><input id="em_host"></div>
-        <div><label>SMTP 端口</label><input id="em_port" type="number"></div>
-        <div><label>邮箱账号</label><input id="em_user"></div>
-        <div><label>授权码（*** 不覆盖）</label><input id="em_pass"></div>
-        <div><label>收件人（逗号分隔）</label><input id="em_to"></div>
-        <div><label>Webhook 类型</label><select id="wh_type"><option>wecom</option><option>dingtalk</option><option>feishu</option><option>serverchan</option><option>bark</option><option>telegram</option></select></div>
-        <div><label>Webhook 地址</label><input id="wh_url"></div>
+        <div><label data-i18n="em_host">邮件 SMTP 主机</label><input id="em_host"></div>
+        <div><label data-i18n="em_port">SMTP 端口</label><input id="em_port" type="number"></div>
+        <div><label data-i18n="em_user">邮箱账号</label><input id="em_user"></div>
+        <div><label data-i18n="em_pass">授权码（*** 不覆盖）</label><input id="em_pass"></div>
+        <div><label data-i18n="em_to">收件人（逗号分隔）</label><input id="em_to"></div>
+        <div><label data-i18n="wh_type">Webhook 类型</label><select id="wh_type"><option>wecom</option><option>dingtalk</option><option>feishu</option><option>serverchan</option><option>bark</option><option>telegram</option></select></div>
+        <div><label data-i18n="wh_url">Webhook 地址</label><input id="wh_url"></div>
       </div>
-      <label><input type="checkbox" id="em_enabled" style="width:auto"> 启用邮件</label>
-      <label><input type="checkbox" id="wh_enabled" style="width:auto"> 启用 Webhook</label>
+      <label><input type="checkbox" id="em_enabled" style="width:auto"> <span data-i18n="em_enabled">启用邮件</span></label>
+      <label><input type="checkbox" id="wh_enabled" style="width:auto"> <span data-i18n="wh_enabled">启用 Webhook</span></label>
     </div>
     <div class="card">
-      <h2>整机采集项（JSON 高级编辑）</h2>
+      <h2 data-i18n="sys_title">整机采集项（JSON 高级编辑）</h2>
       <textarea id="system_json" rows="10"></textarea>
-      <div class="actions"><button id="saveConfig" class="primary">保存配置</button></div>
+      <div class="actions"><button id="saveConfig" class="primary" data-i18n="save_config">保存配置</button></div>
       <p id="configMsg" class="muted"></p>
     </div>
     <div class="card">
-      <h2>账户安全</h2>
-      <p class="muted">登录后可随时修改面板密码；新密码至少 6 位，且不能与原密码相同。</p>
+      <h2 data-i18n="acc_title">账户安全</h2>
+      <p class="muted" data-i18n="acc_desc">登录后可随时修改面板密码；新密码至少 6 位，且不能与原密码相同。</p>
       <div class="row">
-        <div><label>原密码</label><input id="pw_old" type="password" autocomplete="current-password"></div>
-        <div><label>新密码（至少 6 位）</label><input id="pw_new" type="password" autocomplete="new-password"></div>
-        <div><label>确认新密码</label><input id="pw_confirm" type="password" autocomplete="new-password"></div>
+        <div><label data-i18n="pw_old">原密码</label><input id="pw_old" type="password" autocomplete="current-password"></div>
+        <div><label data-i18n="pw_new">新密码（至少 6 位）</label><input id="pw_new" type="password" autocomplete="new-password"></div>
+        <div><label data-i18n="pw_confirm">确认新密码</label><input id="pw_confirm" type="password" autocomplete="new-password"></div>
       </div>
-      <div class="actions"><button id="savePw" class="primary">修改密码</button></div>
+      <div class="actions"><button id="savePw" class="primary" data-i18n="save_pw">修改密码</button></div>
       <p id="pwMsg" class="muted"></p>
     </div>
   </section>
 
   <section id="tab-history" class="hidden">
     <div class="card">
-      <h2>历史报告</h2>
+      <h2 data-i18n="hist_title">历史报告</h2>
       <table>
-        <thead><tr><th>时间</th><th>评级</th><th>站点数</th><th>紧急</th><th>需关注</th><th></th></tr></thead>
+        <thead><tr>
+          <th data-i18n="h_time">时间</th><th data-i18n="h_level">评级</th>
+          <th data-i18n="h_sites">站点数</th><th data-i18n="h_crit">紧急</th>
+          <th data-i18n="h_warn">需关注</th><th></th>
+        </tr></thead>
         <tbody id="historyRows"></tbody>
       </table>
     </div>
-    <div class="card hidden" id="historyDetail"><h2>报告详情</h2><div id="historyBody" class="summary"></div></div>
+    <div class="card hidden" id="historyDetail"><h2 data-i18n="hist_detail">报告详情</h2><div id="historyBody" class="summary"></div></div>
   </section>
 </main>
 
 <div id="changeMask" class="mask hidden">
   <div class="mask-box">
-    <h2>首次登录，请修改密码</h2>
-    <p class="muted">原密码填当前登录密码，新密码设一个不同的（至少 6 位），保存前无法进入面板。</p>
-    <label>原密码</label><input id="p_old" type="password" autocomplete="current-password">
-    <label>新密码（至少 6 位）</label><input id="p_new" type="password" autocomplete="new-password">
-    <label>确认新密码</label><input id="p_confirm" type="password" autocomplete="new-password">
+    <h2 data-i18n="mask_title">首次登录，请修改密码</h2>
+    <p class="muted" data-i18n="mask_desc">原密码填当前登录密码，新密码设一个不同的（至少 6 位），保存前无法进入面板。</p>
+    <label data-i18n="pw_old">原密码</label><input id="p_old" type="password" autocomplete="current-password">
+    <label data-i18n="pw_new">新密码（至少 6 位）</label><input id="p_new" type="password" autocomplete="new-password">
+    <label data-i18n="pw_confirm">确认新密码</label><input id="p_confirm" type="password" autocomplete="new-password">
     <p id="p_err" class="err"></p>
-    <button id="p_save" class="primary" style="width:100%;margin-top:14px">保存新密码</button>
+    <button id="p_save" class="primary" style="width:100%;margin-top:14px" data-i18n="p_save">保存新密码</button>
   </div>
 </div>
 
 <script>
-const LEVEL_TEXT = { crit: "紧急", warn: "需关注", ok: "正常" };
+const I18N = {
+  zh: {
+    app_title: "Site Guardian 控制台", logout: "退出登录",
+    run_now: "立即巡检",
+    tab_overview: "概览", tab_sites: "站点管理", tab_config: "配置", tab_history: "历史报告",
+    summary: "巡检综述", host: "整机状态", sites_board: "站点状态",
+    site_list: "站点清单", col_name: "名称", col_domain: "域名", col_scheme: "协议",
+    col_path: "路径", col_status: "期望状态", col_enabled: "启用", col_actions: "操作",
+    add_site: "新增站点", save_sites: "保存站点清单", edit_site: "编辑站点",
+    f_name: "名称", f_domain: "域名 *", f_scheme: "协议", f_path: "路径",
+    f_status: "期望状态码（逗号分隔）", f_tags: "标签（逗号分隔）", f_enabled: "参与巡检",
+    ok: "确定", cancel: "取消",
+    cfg_basic: "基本与阈值", c_site_name: "站点/服务器名称", c_http_timeout: "HTTP 超时（秒）",
+    c_disk_warn: "磁盘告警 %", c_disk_crit: "磁盘紧急 %", c_mem_warn: "可用内存告警（MB）",
+    c_mem_crit: "可用内存紧急（MB）", c_cert_warn: "证书告警（天）", c_cert_crit: "证书紧急（天）",
+    c_http_slow: "HTTP 慢响应（秒）", c_backup_warn: "备份告警（小时）", c_backup_crit: "备份紧急（小时）",
+    c_notify_ok: "全部正常时也推送通知",
+    ai_title: "大模型（可选）", ai_enabled: "启用大模型综述", ai_base_url: "接口地址 base_url",
+    ai_model: "模型名", ai_key: "API Key（保存时留 *** 不覆盖）", ai_timeout: "超时（秒）",
+    notify_title: "通知渠道", em_host: "邮件 SMTP 主机", em_port: "SMTP 端口", em_user: "邮箱账号",
+    em_pass: "授权码（*** 不覆盖）", em_to: "收件人（逗号分隔）", wh_type: "Webhook 类型",
+    wh_url: "Webhook 地址", em_enabled: "启用邮件", wh_enabled: "启用 Webhook",
+    sys_title: "整机采集项（JSON 高级编辑）", save_config: "保存配置",
+    acc_title: "账户安全", acc_desc: "登录后可随时修改面板密码；新密码至少 6 位，且不能与原密码相同。",
+    pw_old: "原密码", pw_new: "新密码（至少 6 位）", pw_confirm: "确认新密码", save_pw: "修改密码",
+    hist_title: "历史报告", h_time: "时间", h_level: "评级", h_sites: "站点数",
+    h_crit: "紧急", h_warn: "需关注", hist_detail: "报告详情",
+    mask_title: "首次登录，请修改密码",
+    mask_desc: "原密码填当前登录密码，新密码设一个不同的（至少 6 位），保存前无法进入面板。",
+    p_save: "保存新密码",
+    level_crit: "紧急", level_warn: "需关注", level_ok: "正常",
+    account: "账号：", checking: "巡检中…", error_state: "出错", idle: "空闲",
+    last_finished: "上次完成：", no_items: "无检查项", log_prefix: "日志：",
+    suggestion: "（建议：{s}）", summary_fallback: "（未配置模型或模型调用失败，以下为规则汇总）",
+    no_sites: "暂无站点", overview_empty: "暂无报告，点「立即巡检」跑一轮。",
+    yes: "是", no: "否", edit: "编辑", del: "删除", domain_required: "域名必填",
+    sites_saved: "站点清单已保存", save_failed: "保存失败：", change_failed: "修改失败",
+    unknown: "未知错误", pw_changed: "密码已修改，下次登录用新密码。",
+    json_invalid: "整机采集项 JSON 格式有误：", config_saved: "配置已保存",
+    view: "查看", rule_summary: "规则汇总", host_label: "整机",
+    err_old_pwd: "原密码不正确", err_short: "新密码至少 6 位", err_mismatch: "两次输入的新密码不一致",
+    err_same: "新密码不能与原密码相同", err_bad_cred: "账号或密码错误",
+    err_report: "报告不存在", err_busy: "已有一轮巡检在运行", err_started: "巡检已在后台启动",
+    err_notfound: "未找到接口", err_unauth: "未登录",
+    discover_btn: "扫描发现", discover_title: "环境发现的候选站点",
+    discover_desc: "扫描面板站点配置与网站根目录，勾选后一键纳入巡检；已在清单中的不会被重复导入。",
+    col_source: "来源", col_root: "根目录", import_selected: "纳入选中", refresh: "刷新",
+    src_vhost: "Nginx 配置", src_apache: "Apache 配置", src_dir: "目录兜底",
+    st_already: "已纳管", st_new: "未纳管",
+    imported_n: "已纳入 {n} 个站点", discover_none: "没有发现新的候选站点",
+    env_line: "探测环境：Web 服务器 {web} · 面板 {panel}",
+    env_web: "Web 服务器", env_panel: "面板",
+    env_nginx: "Nginx", env_apache: "Apache", env_httpd: "HTTPD", env_caddy: "Caddy", env_unknown: "未知",
+    panel_baota: "宝塔", panel_none: "未识别"
+  },
+  en: {
+    app_title: "Site Guardian Console", logout: "Sign out",
+    run_now: "Run check now",
+    tab_overview: "Overview", tab_sites: "Sites", tab_config: "Configuration", tab_history: "History",
+    summary: "Summary", host: "Host", sites_board: "Sites",
+    site_list: "Site list", col_name: "Name", col_domain: "Domain", col_scheme: "Scheme",
+    col_path: "Path", col_status: "Expected status", col_enabled: "Enabled", col_actions: "Actions",
+    add_site: "Add site", save_sites: "Save sites", edit_site: "Edit site",
+    f_name: "Name", f_domain: "Domain *", f_scheme: "Scheme", f_path: "Path",
+    f_status: "Expected status codes (comma-separated)", f_tags: "Tags (comma-separated)",
+    f_enabled: "Monitor this site", ok: "OK", cancel: "Cancel",
+    cfg_basic: "General & thresholds", c_site_name: "Site or server name", c_http_timeout: "HTTP timeout (s)",
+    c_disk_warn: "Disk warn %", c_disk_crit: "Disk crit %", c_mem_warn: "Free memory warn (MB)",
+    c_mem_crit: "Free memory crit (MB)", c_cert_warn: "Cert warn (days)", c_cert_crit: "Cert crit (days)",
+    c_http_slow: "Slow response (s)", c_backup_warn: "Backup warn (h)", c_backup_crit: "Backup crit (h)",
+    c_notify_ok: "Notify when all healthy",
+    ai_title: "AI model (optional)", ai_enabled: "Enable AI summary", ai_base_url: "API base URL",
+    ai_model: "Model name", ai_key: "API Key (leave *** to keep)", ai_timeout: "Timeout (s)",
+    notify_title: "Notifications", em_host: "SMTP host", em_port: "SMTP port", em_user: "Account",
+    em_pass: "App password (leave ***)", em_to: "Recipients (comma-separated)", wh_type: "Webhook type",
+    wh_url: "Webhook URL", em_enabled: "Enable email", wh_enabled: "Enable Webhook",
+    sys_title: "Host collectors (JSON)", save_config: "Save config",
+    acc_title: "Account security",
+    acc_desc: "Change the panel password here anytime; the new password must be at least 6 chars and differ from the old one.",
+    pw_old: "Current password", pw_new: "New password (min 6)", pw_confirm: "Confirm new password",
+    save_pw: "Change password",
+    hist_title: "History", h_time: "Time", h_level: "Level", h_sites: "Sites",
+    h_crit: "Critical", h_warn: "Warning", hist_detail: "Report detail",
+    mask_title: "First login: please change password",
+    mask_desc: "Enter your current password, then a different new one (min 6 chars); you cannot enter the panel until saved.",
+    p_save: "Save new password",
+    level_crit: "Critical", level_warn: "Warning", level_ok: "OK",
+    account: "Account: ", checking: "Checking…", error_state: "Error", idle: "Idle",
+    last_finished: "Last finished: ", no_items: "No checks", log_prefix: "Log: ",
+    suggestion: " (Suggestion: {s})", summary_fallback: "(No model configured, or model call failed; rules summary below)",
+    no_sites: "No sites", overview_empty: "No report yet. Click “Run check now”.",
+    yes: "Yes", no: "No", edit: "Edit", del: "Delete", domain_required: "Domain is required",
+    sites_saved: "Sites saved", save_failed: "Save failed: ", change_failed: "Change failed",
+    unknown: "Unknown error", pw_changed: "Password changed. Use the new password next time.",
+    json_invalid: "Invalid collectors JSON: ", config_saved: "Config saved",
+    view: "View", rule_summary: "Rules summary", host_label: "Host",
+    err_old_pwd: "Wrong current password", err_short: "New password must be at least 6 chars",
+    err_mismatch: "New passwords do not match", err_same: "New password must differ from old",
+    err_bad_cred: "Wrong username or password", err_report: "Report not found",
+    err_busy: "A check is already running", err_started: "Check started in background",
+    err_notfound: "Not found", err_unauth: "Unauthorized",
+    discover_btn: "Scan & discover", discover_title: "Discovered candidates",
+    discover_desc: "Scans panel site configs and the web root; tick sites to import. Existing ones are not re-imported.",
+    col_source: "Source", col_root: "Root path", import_selected: "Import selected", refresh: "Refresh",
+    src_vhost: "Nginx config", src_apache: "Apache config", src_dir: "Directory fallback",
+    st_already: "Added", st_new: "New",
+    imported_n: "Imported {n} site(s)", discover_none: "No new candidates found",
+    env_line: "Detected: Web server {web} · Panel {panel}",
+    env_web: "Web server", env_panel: "Panel",
+    env_nginx: "Nginx", env_apache: "Apache", env_httpd: "HTTPD", env_caddy: "Caddy", env_unknown: "Unknown",
+    panel_baota: "Baota", panel_none: "None"
+  }
+};
+const ERR_MAP = {
+  "原密码不正确": "err_old_pwd", "新密码至少 6 位": "err_short",
+  "两次输入的新密码不一致": "err_mismatch", "新密码不能与原密码相同": "err_same",
+  "账号或密码错误": "err_bad_cred", "报告不存在": "err_report",
+  "已有一轮巡检在运行": "err_busy", "巡检已在后台启动": "err_started",
+  "未找到接口": "err_notfound", "unauthorized": "err_unauth"
+};
+
+let lang = localStorage.getItem("sg_lang") || (/^en/i.test(navigator.language || "") ? "en" : "zh");
+if (!I18N[lang]) lang = "zh";
+function t(k) { return (I18N[lang] && I18N[lang][k]) || I18N.zh[k] || k; }
+function levelText(l) { return t("level_" + l) || l; }
+function errText(raw) {
+  if (lang === "en" && ERR_MAP[raw]) return t(ERR_MAP[raw]);
+  return raw;
+}
+function applyI18n() {
+  document.documentElement.lang = lang === "en" ? "en" : "zh-CN";
+  document.querySelectorAll("[data-i18n]").forEach(el => { el.textContent = t(el.dataset.i18n); });
+  document.getElementById("langBtn").textContent = lang === "zh" ? "EN" : "中文";
+}
+
 let sites = [];
 let editingIndex = -1;
 
@@ -204,7 +363,7 @@ async function loadMe() {
   const d = await api("/api/me");
   if (!d) return;
   meInfo = d;
-  document.getElementById("meUser").textContent = d.username ? ("账号：" + d.username) : "";
+  document.getElementById("meUser").textContent = d.username ? (t("account") + d.username) : "";
   setMustChange(!!d.must_change);
 }
 
@@ -228,7 +387,7 @@ document.getElementById("p_save").onclick = async () => {
     ["p_old", "p_new", "p_confirm"].forEach(id => document.getElementById(id).value = "");
     loadMe();
   } else {
-    err.textContent = (r && r.error) || "修改失败";
+    err.textContent = errText((r && r.error) || t("change_failed"));
   }
 };
 
@@ -251,11 +410,22 @@ document.getElementById("savePw").onclick = async () => {
     }),
   });
   if (r && r.ok) {
-    msg.textContent = "密码已修改，下次登录用新密码。";
+    msg.textContent = t("pw_changed");
     ["pw_old", "pw_new", "pw_confirm"].forEach(id => document.getElementById(id).value = "");
   } else {
-    msg.textContent = "修改失败：" + ((r && r.error) || "未知错误");
+    msg.textContent = t("change_failed") + "：" + errText((r && r.error) || t("unknown"));
   }
+};
+
+// -- 语言切换 --
+document.getElementById("langBtn").onclick = () => {
+  lang = lang === "zh" ? "en" : "zh";
+  localStorage.setItem("sg_lang", lang);
+  applyI18n();
+  refreshStatus();
+  loadMe();
+  loadOverview(); loadSites(); loadConfig(); loadHistory();
+  if (!document.getElementById("discoverCard").classList.contains("hidden")) loadDiscover();
 };
 
 // -- Tab 切换 --
@@ -263,8 +433,8 @@ document.querySelectorAll("nav button").forEach(btn => {
   btn.onclick = () => {
     document.querySelectorAll("nav button").forEach(b => b.classList.remove("active"));
     btn.classList.add("active");
-    ["overview","sites","config","history"].forEach(t =>
-      document.getElementById("tab-" + t).classList.toggle("hidden", t !== btn.dataset.tab));
+    ["overview","sites","config","history"].forEach(tab =>
+      document.getElementById("tab-" + tab).classList.toggle("hidden", tab !== btn.dataset.tab));
     if (btn.dataset.tab === "overview") loadOverview();
     if (btn.dataset.tab === "sites") loadSites();
     if (btn.dataset.tab === "config") loadConfig();
@@ -278,9 +448,9 @@ async function refreshStatus() {
   if (!st) return;
   const badge = document.getElementById("status");
   badge.className = "badge " + (st.running ? "warn" : (st.last_overview ? st.last_overview.overall_level : "ok"));
-  badge.textContent = st.running ? "巡检中…" : (st.error ? "出错" : "空闲");
+  badge.textContent = st.running ? t("checking") : (st.error ? t("error_state") : t("idle"));
   document.getElementById("runBtn").disabled = !!st.running;
-  if (st.finished_at) document.getElementById("lastRun").textContent = "上次完成：" + st.finished_at + (st.error ? "（" + st.error + "）" : "");
+  if (st.finished_at) document.getElementById("lastRun").textContent = t("last_finished") + st.finished_at + (st.error ? "（" + errText(st.error) + "）" : "");
 }
 setInterval(refreshStatus, 3000);
 
@@ -291,33 +461,33 @@ document.getElementById("runBtn").onclick = async () => {
 
 // -- 概览 --
 function itemList(items) {
-  if (!items || !items.length) return "<li class='muted'>无检查项</li>";
+  if (!items || !items.length) return "<li class='muted'>" + t("no_items") + "</li>";
   return items.map(i => {
     let extra = "";
     const samples = (i.detail && i.detail.samples) || [];
-    if (samples.length) extra = samples.slice(0,3).map(s => `<li class="muted">日志：${esc(s)}</li>`).join("");
-    const sug = i.suggestion ? `（建议：${esc(i.suggestion)}）` : "";
-    return `<li><span class="lvl ${i.level}">${LEVEL_TEXT[i.level]||i.level}</span> <b>${esc(i.check)}</b>：${esc(i.message)}${sug}<ul class="items">${extra}</ul></li>`;
+    if (samples.length) extra = samples.slice(0,3).map(s => `<li class="muted">${t("log_prefix")}${esc(s)}</li>`).join("");
+    const sug = i.suggestion ? t("suggestion").replace("{s}", esc(i.suggestion)) : "";
+    return `<li><span class="lvl ${i.level}">${levelText(i.level)}</span> <b>${esc(i.check)}</b>：${esc(i.message)}${sug}<ul class="items">${extra}</ul></li>`;
   }).join("");
 }
 
 function renderReport(report) {
-  document.getElementById("summary").textContent = report.ai_summary || "（未配置模型或模型调用失败，以下为规则汇总）";
+  document.getElementById("summary").textContent = report.ai_summary || t("summary_fallback");
   const host = report.host || { items: [] };
-  document.getElementById("host").innerHTML = `<span class="lvl ${host.level}">${LEVEL_TEXT[host.level]||host.level}</span><ul class="items">${itemList(host.items)}</ul>`;
+  document.getElementById("host").innerHTML = `<span class="lvl ${host.level}">${levelText(host.level)}</span><ul class="items">${itemList(host.items)}</ul>`;
   const board = document.getElementById("sitesBoard");
   board.innerHTML = (report.sites || []).map(s => `
     <div class="site">
       <h3>${esc(s.name)} <span class="muted">${esc(s.domain)}</span></h3>
-      <span class="lvl ${s.level}">${LEVEL_TEXT[s.level]||s.level}</span>
+      <span class="lvl ${s.level}">${levelText(s.level)}</span>
       <ul class="items">${itemList(s.items)}</ul>
-    </div>`).join("") || "<p class='muted'>暂无站点</p>";
+    </div>`).join("") || "<p class='muted'>" + t("no_sites") + "</p>";
 }
 
 async function loadOverview() {
   const r = await api("/api/overview");
   if (r && r.report && r.report.timestamp) renderReport(r.report);
-  else document.getElementById("summary").textContent = "暂无报告，点「立即巡检」跑一轮。";
+  else document.getElementById("summary").textContent = t("overview_empty");
   refreshStatus();
 }
 
@@ -334,8 +504,8 @@ function renderSiteRows() {
     <tr>
       <td>${esc(s.name)}</td><td>${esc(s.domain)}</td><td>${esc(s.scheme||"https")}</td>
       <td>${esc(s.path||"/")}</td><td>${(s.expected_status||[]).join(",")}</td>
-      <td>${s.enabled !== false ? "是" : "否"}</td>
-      <td><button data-i="${i}" data-a="edit">编辑</button> <button data-i="${i}" data-a="del">删除</button></td>
+      <td>${s.enabled !== false ? t("yes") : t("no")}</td>
+      <td><button data-i="${i}" data-a="edit">${t("edit")}</button> <button data-i="${i}" data-a="del">${t("del")}</button></td>
     </tr>`).join("");
   tb.querySelectorAll("button").forEach(b => b.onclick = () => {
     const i = +b.dataset.i;
@@ -347,7 +517,7 @@ function renderSiteRows() {
 function openSiteForm(i) {
   editingIndex = i;
   const s = i >= 0 ? sites[i] : { name:"", domain:"", scheme:"https", path:"/", expected_status:[200], enabled:true, tags:[] };
-  document.getElementById("siteFormTitle").textContent = i >= 0 ? "编辑站点" : "新增站点";
+  document.getElementById("siteFormTitle").textContent = i >= 0 ? t("edit_site") : t("add_site");
   document.getElementById("s_name").value = s.name || "";
   document.getElementById("s_domain").value = s.domain || "";
   document.getElementById("s_scheme").value = s.scheme || "https";
@@ -361,7 +531,7 @@ document.getElementById("addSite").onclick = () => openSiteForm(-1);
 document.getElementById("siteFormCancel").onclick = () => document.getElementById("siteForm").classList.add("hidden");
 document.getElementById("siteFormSave").onclick = () => {
   const domain = document.getElementById("s_domain").value.trim();
-  if (!domain) { alert("域名必填"); return; }
+  if (!domain) { alert(t("domain_required")); return; }
   const s = {
     name: document.getElementById("s_name").value.trim() || domain,
     domain,
@@ -377,7 +547,65 @@ document.getElementById("siteFormSave").onclick = () => {
 };
 document.getElementById("saveSites").onclick = async () => {
   const r = await api("/api/sites", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({ sites }) });
-  alert(r && r.ok ? "站点清单已保存" : "保存失败：" + (r && r.error || ""));
+  alert(r && r.ok ? t("sites_saved") : t("save_failed") + errText(r && r.error || ""));
+};
+
+// -- 站点自动发现 --
+let discoverCache = [];
+let discoverEnv = {};
+function sourceLabel(src) {
+  if (src === "nginx") return t("src_vhost");
+  if (src === "apache") return t("src_apache");
+  return t("src_dir");
+}
+async function loadDiscover() {
+  const r = await api("/api/discover");
+  discoverCache = (r && r.candidates) || [];
+  discoverEnv = (r && r.environment) || {};
+  renderDiscover();
+}
+function renderDiscover() {
+  const webKey = "env_" + (discoverEnv.web_server || "unknown");
+  const panelKey = discoverEnv.panel === "baota" ? "panel_baota" : "panel_none";
+  document.getElementById("discoverEnv").textContent =
+    t("env_line").replace("{web}", t(webKey)).replace("{panel}", t(panelKey));
+  const tb = document.getElementById("discoverRows");
+  if (!discoverCache.length) {
+    tb.innerHTML = `<tr><td colspan="5" class="muted">${t("discover_none")}</td></tr>`;
+    return;
+  }
+  tb.innerHTML = discoverCache.map(c => {
+    const src = sourceLabel(c.source);
+    const status = c.already ? t("st_already") : t("st_new");
+    const checked = c.already ? "disabled" : "";
+    return `<tr>
+      <td><input type="checkbox" class="disc-check" data-domain="${esc(c.domain)}" ${checked} ${c.already ? "checked" : ""} style="width:auto"></td>
+      <td>${esc(c.domain)}</td><td>${src}</td><td>${esc(c.root || "")}</td><td>${status}</td>
+    </tr>`;
+  }).join("");
+  tb.querySelectorAll(".disc-check").forEach(ch => ch.onchange = syncDiscoverAll);
+  syncDiscoverAll();
+}
+function syncDiscoverAll() {
+  const checks = [...document.querySelectorAll(".disc-check:not(:disabled)")];
+  const all = document.getElementById("discoverAll");
+  all.checked = checks.length > 0 && checks.every(x => x.checked);
+}
+document.getElementById("discoverAll").onchange = function() {
+  document.querySelectorAll(".disc-check:not(:disabled)").forEach(x => x.checked = this.checked);
+};
+document.getElementById("discoverBtn").onclick = () => {
+  document.getElementById("discoverCard").classList.remove("hidden");
+  loadDiscover();
+};
+document.getElementById("discoverRefresh").onclick = () => loadDiscover();
+document.getElementById("importSites").onclick = async () => {
+  const domains = [...document.querySelectorAll(".disc-check:not(:disabled):checked")].map(x => x.dataset.domain);
+  if (!domains.length) { alert(t("domain_required")); return; }
+  const r = await api("/api/sites/import", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({ domains }) });
+  if (r && r.ok) alert(t("imported_n").replace("{n}", (r.added || []).length));
+  else alert(t("save_failed") + errText(r && r.error || ""));
+  loadSites(); loadDiscover();
 };
 
 // -- 配置 --
@@ -421,7 +649,7 @@ async function loadConfig() {
 document.getElementById("saveConfig").onclick = async () => {
   let system;
   try { system = JSON.parse(document.getElementById("system_json").value || "{}"); }
-  catch (e) { alert("整机采集项 JSON 格式有误：" + e.message); return; }
+  catch (e) { alert(t("json_invalid") + e.message); return; }
   const sev = {
     disk_warn_percent: +document.getElementById("c_disk_warn").value,
     disk_crit_percent: +document.getElementById("c_disk_crit").value,
@@ -459,7 +687,7 @@ document.getElementById("saveConfig").onclick = async () => {
     system,
   };
   const r = await api("/api/config", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body) });
-  document.getElementById("configMsg").textContent = r && r.ok ? "配置已保存" : "保存失败：" + (r && r.error || "");
+  document.getElementById("configMsg").textContent = r && r.ok ? t("config_saved") : t("save_failed") + errText(r && r.error || "");
 };
 
 // -- 历史 --
@@ -467,9 +695,9 @@ async function loadHistory() {
   const r = await api("/api/reports");
   const rows = (r && r.reports) || [];
   document.getElementById("historyRows").innerHTML = rows.map(x => `
-    <tr><td>${esc(x.timestamp)}</td><td><span class="lvl ${x.overall_level}">${LEVEL_TEXT[x.overall_level]||x.overall_level}</span></td>
+    <tr><td>${esc(x.timestamp)}</td><td><span class="lvl ${x.overall_level}">${levelText(x.overall_level)}</span></td>
     <td>${x.site_count}</td><td>${x.crit}</td><td>${x.warn}</td>
-    <td><button data-f="${esc(x.file)}">查看</button></td></tr>`).join("");
+    <td><button data-f="${esc(x.file)}">${t("view")}</button></td></tr>`).join("");
   document.querySelectorAll("#historyRows button").forEach(b => b.onclick = async () => {
     const d = await api("/api/reports/" + encodeURIComponent(b.dataset.f));
     if (d && d.report) { renderReportDetail(d.report); document.getElementById("historyDetail").classList.remove("hidden"); }
@@ -477,14 +705,15 @@ async function loadHistory() {
 }
 
 function renderReportDetail(report) {
-  let html = `<div class="summary">${esc(report.ai_summary || "规则汇总")}</div>`;
-  html += `<div class="card" style="margin-top:10px"><h2>整机</h2><ul class="items">${itemList((report.host||{}).items)}</ul></div>`;
-  html += (report.sites||[]).map(s => `<div class="site" style="margin-top:10px"><h3>${esc(s.name)}（${esc(s.domain)}）</h3><span class="lvl ${s.level}">${LEVEL_TEXT[s.level]||s.level}</span><ul class="items">${itemList(s.items)}</ul></div>`).join("");
+  let html = `<div class="summary">${esc(report.ai_summary || t("rule_summary"))}</div>`;
+  html += `<div class="card" style="margin-top:10px"><h2>${t("host_label")}</h2><ul class="items">${itemList((report.host||{}).items)}</ul></div>`;
+  html += (report.sites||[]).map(s => `<div class="site" style="margin-top:10px"><h3>${esc(s.name)}（${esc(s.domain)}）</h3><span class="lvl ${s.level}">${levelText(s.level)}</span><ul class="items">${itemList(s.items)}</ul></div>`).join("");
   document.getElementById("historyBody").innerHTML = html;
 }
 
 function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c])); }
 
+applyI18n();
 loadMe().then(() => { refreshStatus(); loadOverview(); });
 </script>
 </body>
