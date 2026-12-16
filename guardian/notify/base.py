@@ -17,7 +17,7 @@ def post_json(url: str, payload: Dict[str, Any], headers: Optional[Dict[str, str
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return 200 <= resp.getcode() < 300
-    except Exception:
+    except Exception:  # noqa: BLE001
         return False
 
 
