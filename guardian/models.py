@@ -10,6 +10,7 @@ from dataclasses import dataclass, field, asdict
 from typing import Any, Dict, List, Optional
 
 LEVELS = ("ok", "warn", "crit")
+# 级别排序，便于取一轮巡检里的最高级别
 LEVEL_RANK = {"ok": 0, "warn": 1, "crit": 2}
 
 
@@ -17,11 +18,11 @@ LEVEL_RANK = {"ok": 0, "warn": 1, "crit": 2}
 class CheckItem:
     """单个检查项的结果。"""
 
-    check: str
-    level: str = "ok"
-    message: str = ""
-    detail: Dict[str, Any] = field(default_factory=dict)
-    suggestion: str = ""
+    check: str                       # 检查项名，如 http / cert / disk
+    level: str = "ok"                # ok / warn / crit
+    message: str = ""                # 一句话结论
+    detail: Dict[str, Any] = field(default_factory=dict)  # 原始指标
+    suggestion: str = ""             # 规则或模型给出的建议
 
     def bump(self, level: str) -> None:
         if LEVEL_RANK.get(level, 0) > LEVEL_RANK.get(self.level, 0):
@@ -61,7 +62,7 @@ class SiteResult:
 
 @dataclass
 class HostResult:
-    """整机层面结果。"""
+    """整机层面（系统资源 / 进程 / 数据库 / 备份 / 日志）的结果。"""
 
     items: List[CheckItem] = field(default_factory=list)
     level: str = "ok"
