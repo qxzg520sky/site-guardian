@@ -23,9 +23,13 @@ sudo cp "/tmp/$SERVICE" "$UNIT"
 rm -f "/tmp/$SERVICE"
 
 sudo systemctl daemon-reload
-sudo systemctl enable --now "$SERVICE"
+sudo systemctl enable "$SERVICE"
+# 启动失败不阻断安装：多数情况是端口占用或配置问题，先落好单元再排查
+if ! sudo systemctl start "$SERVICE"; then
+  echo "提示：$SERVICE 未能自动启动，排查后可执行：sudo systemctl start $SERVICE"
+fi
 
-echo "已安装并启动 $SERVICE（用户=$RUN_USER，目录=$BASE_DIR）"
+echo "已安装 $SERVICE（用户=$RUN_USER，目录=$BASE_DIR）"
 echo "  查看状态: systemctl status $SERVICE"
 echo "  实时日志: journalctl -u $SERVICE -f"
 echo "  重启服务: sudo systemctl restart $SERVICE"
