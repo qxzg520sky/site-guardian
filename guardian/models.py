@@ -91,6 +91,7 @@ class Report:
     host: Optional[HostResult] = None
     sites: List[SiteResult] = field(default_factory=list)
     ai_summary: str = ""
+    ai_trail: str = ""
     raw_metrics: Dict[str, Any] = field(default_factory=dict)
 
     def bump_overall(self, level: str) -> None:
@@ -102,6 +103,7 @@ class Report:
             "timestamp": self.timestamp,
             "overall_level": self.overall_level,
             "ai_summary": self.ai_summary,
+            "ai_trail": self.ai_trail,
             "host": self.host.to_dict() if self.host else None,
             "sites": [s.to_dict() for s in self.sites],
             "raw_metrics": self.raw_metrics,

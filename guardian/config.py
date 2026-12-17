@@ -72,6 +72,18 @@ DEFAULTS: Dict[str, Any] = {
         "backup_dirs": [],
         "scan_dirs": [],
         "scan_exclude": [],
+        # 日志溯源：路径留空时自动探测宝塔 / 发行版常见位置；阈值可按需覆盖
+        "logtrail": {
+            "enabled": True,
+            "ai_include": ["access", "error", "mysql_slow", "mysql_error", "auth", "syslog"],
+            "access_logs": [],
+            "error_logs": [],
+            "mysql_slow_logs": [],
+            "mysql_error_logs": [],
+            "auth_logs": [],
+            "system_logs": [],
+            "thresholds": {},
+        },
     },
     "web": {
         "enabled": True,

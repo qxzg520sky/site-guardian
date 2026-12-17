@@ -16,10 +16,11 @@ from datetime import datetime
 from typing import Any, Dict, List
 
 from . import report as report_mod
-from .analyzer import ai, rules
+from .analyzer import ai, rules, trail
 from .collectors import (
     backup_check, cert_check, database_check, http_check,
     process_check, system_check, weblog_check, webshell_check,
+    logtrail_check,
 )
 from .config import Config
 from .models import HostResult, Report, SiteResult
@@ -41,7 +42,7 @@ def _parse_args(argv: List[str]) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def _collect_host(cfg: Config) -> HostResult:
+def _collect_host(cfg: Config, trail_ctx: Dict[str, Any]) -> HostResult:
     host = HostResult()
     severity = cfg.severity
     system = cfg.system
@@ -56,6 +57,11 @@ def _collect_host(cfg: Config) -> HostResult:
     for item in weblog_check.check_web_logs(system):
         host.add(item)
     for item in webshell_check.check_webshells(system):
+        host.add(item)
+    # 日志溯源：结构化线索汇总进 trail_ctx，供 AI 诊断做关联分析
+    trail_items, collected = logtrail_check.run(system)
+    trail_ctx.update(collected)
+    for item in trail_items:
         host.add(item)
     return host
 
@@ -79,7 +85,8 @@ def _collect_sites(cfg: Config, only: str) -> List[SiteResult]:
 def run(cfg: Config, dry_run: bool, no_ai: bool, only: str) -> Report:
     report = Report(timestamp=datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
 
-    host = _collect_host(cfg)
+    trail_ctx: Dict[str, Any] = {}
+    host = _collect_host(cfg, trail_ctx)
     report.host = host
     report.bump_overall(host.level)
 
@@ -88,6 +95,7 @@ def run(cfg: Config, dry_run: bool, no_ai: bool, only: str) -> Report:
     for sr in sites:
         report.bump_overall(sr.level)
 
+    report.raw_metrics["logtrail"] = trail_ctx
     report_dict = report.to_dict()
 
     summary = ""
@@ -96,6 +104,12 @@ def run(cfg: Config, dry_run: bool, no_ai: bool, only: str) -> Report:
     if not summary:
         summary = rules.summarize_by_rules(report_dict)
     report.ai_summary = summary
+
+    # AI 日志溯源诊断：关联各类日志线索，给根因与处置建议
+    if no_ai:
+        report.ai_trail = trail.rules_fallback(report_dict, trail_ctx)
+    else:
+        report.ai_trail = trail.diagnose(report_dict, cfg.ai, trail_ctx)
 
     return report
 

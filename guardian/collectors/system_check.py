@@ -72,23 +72,24 @@ def check_system(severity: Dict[str, Any]) -> List[CheckItem]:
             mem_item.detail["swap"] = "未配置交换分区"
         items.append(mem_item)
 
-    # 负载（Linux 有 /proc/loadavg）
-    try:
-        load1, load5, load15 = os.getloadavg()
-        cpu = os.cpu_count() or 1
-        load = CheckItem(check="load", detail={"load1": round(load1, 2), "load5": round(load5, 2),
-                                              "load15": round(load15, 2), "cpu_count": cpu})
-        if load1 >= cpu * 1.5:
-            load.level = "crit"
-            load.message = f"1 分钟负载 {load1:.2f}，相对 {cpu} 核偏高"
-        elif load1 >= cpu:
-            load.level = "warn"
-            load.message = f"1 分钟负载 {load1:.2f}，接近核数"
-        else:
-            load.level = "ok"
-            load.message = f"负载 {load1:.2f} / {cpu} 核"
-        items.append(load)
-    except OSError:
-        pass
+    # 负载（Linux 有 /proc/loadavg；Windows 等平台无 getloadavg，跳过该检查项）
+    if hasattr(os, "getloadavg"):
+        try:
+            load1, load5, load15 = os.getloadavg()
+            cpu = os.cpu_count() or 1
+            load = CheckItem(check="load", detail={"load1": round(load1, 2), "load5": round(load5, 2),
+                                                  "load15": round(load15, 2), "cpu_count": cpu})
+            if load1 >= cpu * 1.5:
+                load.level = "crit"
+                load.message = f"1 分钟负载 {load1:.2f}，相对 {cpu} 核偏高"
+            elif load1 >= cpu:
+                load.level = "warn"
+                load.message = f"1 分钟负载 {load1:.2f}，接近核数"
+            else:
+                load.level = "ok"
+                load.message = f"负载 {load1:.2f} / {cpu} 核"
+            items.append(load)
+        except (OSError, AttributeError):
+            pass
 
     return items

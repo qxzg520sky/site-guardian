@@ -71,6 +71,7 @@
 <main>
   <section id="tab-overview">
     <div class="card"><h2 data-i18n="summary">巡检综述</h2><div id="summary" class="summary muted">暂无报告</div></div>
+    <div class="card"><h2 data-i18n="trail_title">AI 日志溯源</h2><div id="trail" class="summary muted" data-empty="trail_empty"></div></div>
     <div class="card"><h2 data-i18n="host">整机状态</h2><div id="host"></div></div>
     <div class="card"><h2 data-i18n="sites_board">站点状态</h2><div id="sitesBoard" class="grid"></div></div>
   </section>
@@ -165,6 +166,18 @@
       </div>
       <label><input type="checkbox" id="em_enabled" style="width:auto"> <span data-i18n="em_enabled">启用邮件</span></label>
       <label><input type="checkbox" id="wh_enabled" style="width:auto"> <span data-i18n="wh_enabled">启用 Webhook</span></label>
+    </div>
+    <div class="card">
+      <h2 data-i18n="trail_cfg_title">纳入 AI 分析的日志</h2>
+      <p class="muted" data-i18n="trail_cfg_desc">勾选的日志类型才会喂给大模型做溯源分析；未勾选的仍在面板采集展示，以节省模型调用费用。</p>
+      <div class="row">
+        <label><input type="checkbox" id="tr_access" style="width:auto"> <span data-i18n="tr_access">Nginx 访问日志</span></label>
+        <label><input type="checkbox" id="tr_error" style="width:auto"> <span data-i18n="tr_error">Nginx 错误日志</span></label>
+        <label><input type="checkbox" id="tr_mysql_slow" style="width:auto"> <span data-i18n="tr_mysql_slow">MySQL 慢查询日志</span></label>
+        <label><input type="checkbox" id="tr_mysql_error" style="width:auto"> <span data-i18n="tr_mysql_error">MySQL 错误日志</span></label>
+        <label><input type="checkbox" id="tr_auth" style="width:auto"> <span data-i18n="tr_auth">系统登录日志</span></label>
+        <label><input type="checkbox" id="tr_syslog" style="width:auto"> <span data-i18n="tr_syslog">系统日志</span></label>
+      </div>
     </div>
     <div class="card">
       <h2 data-i18n="sys_title">整机采集项（JSON 高级编辑）</h2>
@@ -268,7 +281,15 @@ const I18N = {
     env_line: "探测环境：Web 服务器 {web} · 面板 {panel}",
     env_web: "Web 服务器", env_panel: "面板",
     env_nginx: "Nginx", env_apache: "Apache", env_httpd: "HTTPD", env_caddy: "Caddy", env_unknown: "未知",
-    panel_baota: "宝塔", panel_none: "未识别"
+    panel_baota: "宝塔", panel_none: "未识别",
+    trail_title: "AI 日志溯源", trail_empty: "暂无日志溯源分析",
+    trail_status: "状态码", trail_top_paths: "高频路径", trail_top_ips: "来源 IP",
+    trail_suspicious: "可疑探测", trail_servers: "关联站点", trail_fail: "失败登录", trail_slowest: "最慢查询",
+    trail_cfg_title: "纳入 AI 分析的日志",
+    trail_cfg_desc: "勾选的日志类型才会喂给大模型做溯源分析；未勾选的仍在面板采集展示，以节省模型调用费用。",
+    tr_access: "Nginx 访问日志", tr_error: "Nginx 错误日志",
+    tr_mysql_slow: "MySQL 慢查询日志", tr_mysql_error: "MySQL 错误日志",
+    tr_auth: "系统登录日志", tr_syslog: "系统日志"
   },
   en: {
     app_title: "Site Guardian Console", logout: "Sign out",
@@ -326,7 +347,15 @@ const I18N = {
     env_line: "Detected: Web server {web} · Panel {panel}",
     env_web: "Web server", env_panel: "Panel",
     env_nginx: "Nginx", env_apache: "Apache", env_httpd: "HTTPD", env_caddy: "Caddy", env_unknown: "Unknown",
-    panel_baota: "Baota", panel_none: "None"
+    panel_baota: "Baota", panel_none: "None",
+    trail_title: "AI Log Trail", trail_empty: "No log trail analysis yet",
+    trail_status: "Status", trail_top_paths: "Top paths", trail_top_ips: "Top IPs",
+    trail_suspicious: "Suspicious probes", trail_servers: "Related sites", trail_fail: "Failed logins", trail_slowest: "Slowest queries",
+    trail_cfg_title: "Logs sent to AI",
+    trail_cfg_desc: "Only checked log types are sent to the model for trail analysis; unchecked ones are still collected and shown, to save model cost.",
+    tr_access: "Nginx access log", tr_error: "Nginx error log",
+    tr_mysql_slow: "MySQL slow log", tr_mysql_error: "MySQL error log",
+    tr_auth: "System auth log", tr_syslog: "System log"
   }
 };
 const ERR_MAP = {
@@ -469,15 +498,42 @@ function itemList(items) {
   if (!items || !items.length) return "<li class='muted'>" + t("no_items") + "</li>";
   return items.map(i => {
     let extra = "";
-    const samples = (i.detail && i.detail.samples) || [];
-    if (samples.length) extra = samples.slice(0,3).map(s => `<li class="muted">${t("log_prefix")}${esc(s)}</li>`).join("");
+    const detail = i.detail || {};
+    const samples = detail.samples || [];
+    const sampleRows = samples.slice(0,3).map(s => `<li class="muted">${t("log_prefix")}${esc(s)}</li>`).join("");
+    const trailRows = renderTrailDetail(detail);
+    if (sampleRows || trailRows) extra = `<ul class="items">${sampleRows}${trailRows}</ul>`;
     const sug = i.suggestion ? t("suggestion").replace("{s}", esc(i.suggestion)) : "";
-    return `<li><span class="lvl ${i.level}">${levelText(i.level)}</span> <b>${esc(i.check)}</b>：${esc(i.message)}${sug}<ul class="items">${extra}</ul></li>`;
+    return `<li><span class="lvl ${i.level}">${levelText(i.level)}</span> <b>${esc(i.check)}</b>：${esc(i.message)}${sug}${extra}</li>`;
   }).join("");
+}
+
+// 日志溯源明细：按日志类型渲染状态码分布、高频路径/IP、可疑探测等聚合线索
+function renderTrailDetail(d) {
+  if (!d || !d.kind) return "";
+  const k = d.kind, rows = [];
+  if (k === "access") {
+    const st = d.status || {};
+    const parts = ["2xx","3xx","4xx","5xx"].map(x => st[x] ? `${x}:${st[x]}` : "").filter(Boolean);
+    if (parts.length) rows.push(`<li class="muted">${t("trail_status")}：${parts.join(" · ")}</li>`);
+    if (d.top_paths && d.top_paths.length) rows.push(`<li class="muted">${t("trail_top_paths")}：${d.top_paths.slice(0,3).map(p=>esc(p[0])+"("+p[1]+")").join("、")}</li>`);
+    if (d.top_ips && d.top_ips.length) rows.push(`<li class="muted">${t("trail_top_ips")}：${d.top_ips.slice(0,3).map(i=>esc(i[0])+"("+i[1]+")").join("、")}</li>`);
+    if (d.suspicious && d.suspicious.length) rows.push(`<li class="muted">${t("trail_suspicious")}：${d.suspicious.slice(0,3).map(s=>esc(s.ip)+" "+esc(s.path)).join("；")}</li>`);
+  } else if (k === "error") {
+    if (d.servers) { const sv = Object.keys(d.servers); if (sv.length) rows.push(`<li class="muted">${t("trail_servers")}：${sv.map(esc).join("、")}</li>`); }
+  } else if (k === "auth") {
+    if (d.fail_total != null) rows.push(`<li class="muted">${t("trail_fail")}：${d.fail_total} 次</li>`);
+    if (d.fail_ips && d.fail_ips.length) rows.push(`<li class="muted">${t("trail_top_ips")}：${d.fail_ips.slice(0,3).map(i=>esc(i[0])+"("+i[1]+")").join("、")}</li>`);
+  } else if (k === "mysql_slow") {
+    if (d.slowest && d.slowest.length) rows.push(`<li class="muted">${t("trail_slowest")}：${d.slowest.slice(0,3).map(q=>q.query_time+"s / 扫"+q.rows_examined+"行").join("；")}</li>`);
+  }
+  return rows.length ? `<ul class="items">${rows.join("")}</ul>` : "";
 }
 
 function renderReport(report) {
   document.getElementById("summary").innerHTML = renderMarkdown(report.ai_summary || t("summary_fallback"));
+  const trailEl = document.getElementById("trail");
+  trailEl.innerHTML = report.ai_trail ? renderMarkdown(report.ai_trail) : t("trail_empty");
   const host = report.host || { items: [] };
   document.getElementById("host").innerHTML = `<span class="lvl ${host.level}">${levelText(host.level)}</span><ul class="items">${itemList(host.items)}</ul>`;
   const board = document.getElementById("sitesBoard");
@@ -614,6 +670,20 @@ document.getElementById("importSites").onclick = async () => {
 };
 
 // -- 配置 --
+// 纳入 AI 分析的日志类型勾选
+const TRAIL_CHECKS = [
+  ["tr_access", "access"], ["tr_error", "error"], ["tr_mysql_slow", "mysql_slow"],
+  ["tr_mysql_error", "mysql_error"], ["tr_auth", "auth"], ["tr_syslog", "syslog"],
+];
+function loadTrailChecks() {
+  const lt = (configCache.system || {}).logtrail || {};
+  const inc = lt.ai_include || ["access", "error", "mysql_slow", "mysql_error", "auth", "syslog"];
+  TRAIL_CHECKS.forEach(([id, k]) => document.getElementById(id).checked = inc.includes(k));
+}
+function readTrailChecks() {
+  return TRAIL_CHECKS.filter(([id]) => document.getElementById(id).checked).map(([, k]) => k);
+}
+
 let configCache = {};
 async function loadConfig() {
   const r = await api("/api/config");
@@ -649,6 +719,7 @@ async function loadConfig() {
   document.getElementById("wh_enabled").checked = !!wh.enabled;
   document.getElementById("wh_type").value = wh.type || "wecom";
   document.getElementById("wh_url").value = wh.url || "";
+  loadTrailChecks();
   document.getElementById("system_json").value = JSON.stringify(configCache.system || {}, null, 2);
 }
 
@@ -656,6 +727,9 @@ document.getElementById("saveConfig").onclick = async () => {
   let system;
   try { system = JSON.parse(document.getElementById("system_json").value || "{}"); }
   catch (e) { alert(t("json_invalid") + e.message); return; }
+  // 勾选的日志类型写入 logtrail.ai_include，未勾选项仍采集但不喂给模型
+  system.logtrail = system.logtrail || {};
+  system.logtrail.ai_include = readTrailChecks();
   const sev = {
     disk_warn_percent: +document.getElementById("c_disk_warn").value,
     disk_crit_percent: +document.getElementById("c_disk_crit").value,
@@ -714,6 +788,8 @@ async function loadHistory() {
 
 function renderReportDetail(report) {
   let html = `<div class="summary">${renderMarkdown(report.ai_summary || t("rule_summary"))}</div>`;
+  const trailText = report.ai_trail || t("trail_empty");
+  html += `<div class="card" style="margin-top:10px"><h2>${t("trail_title")}</h2><div class="summary">${renderMarkdown(trailText)}</div></div>`;
   html += `<div class="card" style="margin-top:10px"><h2>${t("host_label")}</h2><ul class="items">${itemList((report.host||{}).items)}</ul></div>`;
   html += (report.sites||[]).map(s => `<div class="site" style="margin-top:10px"><h3>${esc(s.name)}（${esc(s.domain)}）</h3><span class="lvl ${s.level}">${levelText(s.level)}</span><ul class="items">${itemList(s.items)}</ul></div>`).join("");
   document.getElementById("historyBody").innerHTML = html;

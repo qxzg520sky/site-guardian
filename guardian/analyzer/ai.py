@@ -56,7 +56,8 @@ def summarize(report: Dict[str, Any], ai_cfg: Dict[str, Any]) -> str:
             if not choices:
                 return ""
             message = choices[0].get("message") or {}
-            content = message.get("content") or ""
+            # 推理模型（如 deepseek-reasoner/flash）可能把内容放在 reasoning_content
+            content = message.get("content") or message.get("reasoning_content") or ""
             if content.strip():
                 return content.strip()
         except Exception:  # noqa: BLE001
