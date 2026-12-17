@@ -19,7 +19,7 @@ import re
 from collections import Counter, defaultdict
 from typing import Any, Dict, List, Optional, Tuple
 
-from .base import mask
+from .base import mask, mask_params
 from ..models import CheckItem
 
 # -- 自动探测的常见日志位置（宝塔 + 发行版默认），配置未覆盖时兜底 --
@@ -183,14 +183,14 @@ def _parse_access(path: str, tail: int, th: Dict[str, int]) -> Dict[str, Any]:
         low = req_path.lower()
         if any(k in low for k in SUSPICIOUS_PATTERNS):
             if len(suspicious) < th["top_n"]:
-                suspicious.append({"ip": mask(ip), "path": req_path[:120], "code": str(code)})
+                suspicious.append({"ip": ip, "path": req_path[:120], "code": str(code)})
         if code >= 500:
             bad += 1
             if len(samples) < 3:
-                samples.append(mask(line[:240]))
+                samples.append(mask_params(line[:240]))
 
     top_paths = path_counter.most_common(th["top_n"])
-    top_ips = [(mask(ip), c) for ip, c in ip_counter.most_common(th["top_n"])]
+    top_ips = [(ip, c) for ip, c in ip_counter.most_common(th["top_n"])]
     return {
         "path": path,
         "total": len(lines),
@@ -219,9 +219,9 @@ def _parse_error(path: str, tail: int) -> Dict[str, Any]:
             server = server_m.group(1).strip().strip('"') if server_m else ""
             msg = line.split("#0:", 1)[-1][:240] if "#0:" in line else line[:240]
             if server and len(by_server[server]) < 3:
-                by_server[server].append(mask(msg.strip()))
+                by_server[server].append(mask_params(msg.strip()))
             if len(samples) < 3:
-                samples.append(mask(line[:240]))
+                samples.append(mask_params(line[:240]))
 
     return {
         "path": path,
@@ -285,7 +285,7 @@ def _parse_mysql_error(path: str, tail: int) -> Dict[str, Any]:
         if "[ERROR]" in line:
             levels["error"] += 1
             if len(samples) < 3:
-                samples.append(mask(line[:240]))
+                samples.append(mask_params(line[:240]))
         elif "[Warning]" in line:
             levels["warning"] += 1
         elif "[System]" in line:
@@ -320,9 +320,9 @@ def _parse_auth(path: str, tail: int, th: Dict[str, int]) -> Dict[str, Any]:
         "path": path,
         "fail_total": fail_total,
         "fail_users": fail_users.most_common(th["top_n"]),
-        "fail_ips": [(mask(ip), c) for ip, c in fail_ips.most_common(th["top_n"])],
-        "success": [(u, mask(ip)) for u, ip in success[-5:]],
-        "samples": [mask(x) for x in lines if "Failed password" in x][:3],
+        "fail_ips": [(ip, c) for ip, c in fail_ips.most_common(th["top_n"])],
+        "success": [(u, ip) for u, ip in success[-5:]],
+        "samples": [mask_params(x) for x in lines if "Failed password" in x][:3],
     }
 
 
@@ -334,7 +334,7 @@ def _parse_syslog(path: str, tail: int) -> Dict[str, Any]:
         if SYSLOG_KEYWORD_RE.search(line):
             hits.append(line)
             if len(samples) < 3:
-                samples.append(mask(line[:240]))
+                samples.append(mask_params(line[:240]))
     return {
         "path": path,
         "total": len(lines),
@@ -401,6 +401,20 @@ def run(system_cfg: Dict[str, Any]) -> Tuple[List[CheckItem], Dict[str, Any]]:
     items: List[CheckItem] = []
     trail: Dict[str, Any] = {"sources": [], "matches": [], "ai_include": ai_include}
 
+    # 主要攻击者来源聚合：IP -> {次数, 行为标签, 典型路径/账号}
+    attack_agg: Dict[str, Dict[str, Any]] = {}
+
+    def _add_attack(ip: str, count: int, behavior: str, detail: str = "") -> None:
+        if not ip or ip == "未知":
+            return
+        entry = attack_agg.setdefault(
+            ip, {"count": 0, "behaviors": [], "samples": []})
+        entry["count"] += count
+        if behavior not in entry["behaviors"]:
+            entry["behaviors"].append(behavior)
+        if detail and len(entry["samples"]) < 3 and detail not in entry["samples"]:
+            entry["samples"].append(detail)
+
     def _unread_item(kind: str, path: str, label: str) -> None:
         msg = f"{label}不可读（权限不足）：{path}"
         it = CheckItem(check=f"logtrail:{kind}", level="warn", message=msg,
@@ -436,11 +450,18 @@ def run(system_cfg: Dict[str, Any]) -> Tuple[List[CheckItem], Dict[str, Any]]:
                             + ", ".join(p for p, _ in parsed["top_paths"][:3]),
             })
         if parsed["suspicious"]:
+            for s in parsed["suspicious"]:
+                _add_attack(s["ip"], 1, "敏感路径扫描", s["path"])
+            top_paths = [p for _, p in parsed["suspicious"][:3]]
             trail["matches"].append({
                 "type": "suspicious_scan", "source": path, "level": "warn",
                 "evidence": f"{len(parsed['suspicious'])} 条可疑探测，"
-                            f"常见 IP：{', '.join(i for i, _ in parsed['top_ips'][:3])}",
+                            f"主要 IP：{', '.join(i for i, _ in parsed['top_ips'][:3])}；"
+                            f"典型路径：{', '.join(top_paths)}",
             })
+        # 高频访问来源一并计入攻击者画像（非敏感路径的高频请求也可能是扫描/采集）
+        for ip, cnt in parsed["top_ips"][:3]:
+            _add_attack(ip, cnt, "高频访问")
     if not _kind_handled("access") and _unread_dir(ACCESS_CANDIDATE_DIRS):
         _unread_item("access", "、".join(ACCESS_CANDIDATE_DIRS), "Nginx 访问日志目录")
 
@@ -541,9 +562,13 @@ def run(system_cfg: Dict[str, Any]) -> Tuple[List[CheckItem], Dict[str, Any]]:
                                  "summary": msg, "samples": parsed["samples"]})
         if parsed["fail_total"]:
             top_ip = parsed["fail_ips"][0] if parsed["fail_ips"] else ("未知", 0)
+            top_user = parsed["fail_users"][0][0] if parsed["fail_users"] else "未知账号"
+            for ip, cnt in parsed["fail_ips"]:
+                _add_attack(ip, cnt, "SSH 暴力破解", f"尝试账号 {top_user}")
             trail["matches"].append({
                 "type": "brute_force", "source": path, "level": level,
-                "evidence": f"{parsed['fail_total']} 次失败登录，主要来源 {top_ip[0]}（{top_ip[1]} 次）",
+                "evidence": f"{parsed['fail_total']} 次失败登录，主要来源 {top_ip[0]}"
+                            f"（{top_ip[1]} 次），尝试账号：{top_user}",
             })
 
     # 6) 系统日志
@@ -566,6 +591,14 @@ def run(system_cfg: Dict[str, Any]) -> Tuple[List[CheckItem], Dict[str, Any]]:
                 "type": "syslog_alert", "source": path, "level": level,
                 "evidence": f"{parsed['hits']} 条关键字告警",
             })
+
+    # 主要攻击者画像：按频次取前 5，带来源 IP、行为标签与典型路径/账号
+    attackers = sorted(attack_agg.items(), key=lambda kv: -kv[1]["count"])[:5]
+    trail["attackers"] = [
+        {"ip": ip, "count": e["count"],
+         "behaviors": e["behaviors"], "samples": e["samples"]}
+        for ip, e in attackers
+    ]
 
     # 兜底：一类日志都没找到时给一条提示，便于发现路径配置问题
     if not items:

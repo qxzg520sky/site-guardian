@@ -17,9 +17,11 @@ class FileNotifier(BaseNotifier):
     def send(self, title: str, body: str, level: str, report: Dict[str, Any]) -> bool:
         os.makedirs(self.report_dir, exist_ok=True)
         stamp = report.get("timestamp", "report")
-        date_part = stamp[:10]
-        md_path = os.path.join(self.report_dir, f"{date_part}.md")
-        json_path = os.path.join(self.report_dir, f"{date_part}.json")
+        # 每轮巡检独立留档：文件名带完整时间戳（YYYY-MM-DD_HHMMSS），
+        # 同一天多轮互不覆盖，历史报告逐条累加。
+        name_part = stamp.replace(":", "").replace(" ", "_")
+        md_path = os.path.join(self.report_dir, f"{name_part}.md")
+        json_path = os.path.join(self.report_dir, f"{name_part}.json")
 
         header = f"# {title}\n\n生成时间：{stamp}　总体评级：{level}\n\n"
         with open(md_path, "w", encoding="utf-8") as f:

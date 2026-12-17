@@ -35,6 +35,13 @@ def mask(text: str) -> str:
     return text
 
 
+def mask_params(text: str) -> str:
+    """只打码 URL 查询参数，保留来源 IP（便于溯源定位攻击者）。"""
+    if not text:
+        return ""
+    return _PARAM_RE.sub(r"\1***=***", text)
+
+
 def http_get(url: str, timeout: int, headers: Dict[str, str]) -> Dict[str, Any]:
     """发起一次 GET，跟随重定向，返回状态码、最终 URL、耗时、错误。"""
     req = urllib.request.Request(url, headers=headers, method="GET")

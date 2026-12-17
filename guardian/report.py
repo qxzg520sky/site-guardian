@@ -78,6 +78,11 @@ def build_markdown(report: Dict[str, Any]) -> str:
         lines.append("（未配置模型或模型调用失败，以下为规则汇总）")
         lines.append("")
 
+    if report.get("ai_trail"):
+        lines.append("## AI 日志溯源")
+        lines.append(report["ai_trail"])
+        lines.append("")
+
     host = report.get("host") or {}
     if host.get("items"):
         lines.append("## 整机")

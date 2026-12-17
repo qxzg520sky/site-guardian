@@ -28,9 +28,9 @@ CUT_SUMMARY = 80
 
 SYSTEM_PROMPT = (
     "你是一名服务器运维与安全分析员。下面是一轮巡检勾选出来的日志线索（已裁剪）。"
-    "请基于证据做**极简**溯源分析，严格按下面四段、控制篇幅：\n"
+    "请基于证据做**精简**溯源分析，严格按下面四段、控制篇幅：\n"
     "1. **现象**：一两句话说清出了什么问题、涉及哪个站点/服务；\n"
-    "2. **证据**：最多 2 条最关键的原始线索（状态码、IP、路径、错误信息），不要罗列全部；\n"
+    "2. **攻击者**：依据 attackers 线索，点明主要来源 IP（已脱敏）、行为（SSH 爆破 / 敏感路径扫描 / 高频访问等）与请求频次；没有外部来源就写“无明显外部攻击”，不要编造 IP；\n"
     "3. **根因**：一句话判断属于 攻击扫描/爆破、业务报错、资源不足、配置或文件缺失、数据库慢查询 中的哪一类；证据不足要明说；\n"
     "4. **建议**：一两句可执行的处置方向，不要给可直接照做的高危删除/绕过命令。\n"
     "不要大表格、不要逐条罗列日志、不要复述原始行。线索均正常就一句话说明未发现异常。"
@@ -88,10 +88,23 @@ def _findings_brief(report: Dict[str, Any]) -> List[Dict[str, str]]:
     return brief[:MAX_FINDINGS]
 
 
+def _attackers_brief(trail: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """提取主要攻击者来源画像（IP、频次、行为、典型路径/账号），裁剪后喂模型。"""
+    out: List[Dict[str, Any]] = []
+    for a in (trail.get("attackers") or [])[:5]:
+        out.append({
+            "ip": _cut(a.get("ip", ""), 40),
+            "count": a.get("count", 0),
+            "behaviors": [_cut(b, 40) for b in (a.get("behaviors") or [])],
+            "samples": [_cut(s, 60) for s in (a.get("samples") or [])[:2]],
+        })
+    return out
+
+
 def _trail_brief(trail: Dict[str, Any]) -> Dict[str, Any]:
     """按勾选的日志类型过滤，并对样本/证据裁剪，控制输入体量。"""
     if not trail:
-        return {"sources": [], "matches": []}
+        return {"sources": [], "matches": [], "attackers": []}
     include = set(trail.get("ai_include") or ALL_KINDS)
 
     sources: List[Dict[str, Any]] = []
@@ -108,7 +121,7 @@ def _trail_brief(trail: Dict[str, Any]) -> Dict[str, Any]:
             continue
         matches.append({"type": m.get("type"), "level": m.get("level"),
                         "evidence": _cut(m.get("evidence"), CUT_EVIDENCE)})
-    return {"sources": sources, "matches": matches}
+    return {"sources": sources, "matches": matches, "attackers": _attackers_brief(trail)}
 
 
 def diagnose(report: Dict[str, Any], ai_cfg: Dict[str, Any],
@@ -169,4 +182,13 @@ def rules_fallback(report: Dict[str, Any], trail: Dict[str, Any]) -> str:
     for m in matches:
         lines.append(f"- **[{label.get(m.get('level'), '关注')}]** "
                      f"{m.get('type')}：{m.get('evidence')}")
+    attackers = (trail or {}).get("attackers") or []
+    if attackers:
+        lines.append("")
+        lines.append("**主要来源**：")
+        for a in attackers[:5]:
+            beh = "/".join(a.get("behaviors") or [])
+            samples = "、".join(a.get("samples") or [])
+            lines.append(f"- {a.get('ip', '未知')}（{a.get('count', 0)} 次）：{beh}"
+                         + (f"，{samples}" if samples else ""))
     return "\n".join(lines)

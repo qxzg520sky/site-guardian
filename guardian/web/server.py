@@ -354,6 +354,8 @@ class WebConsole:
                 "crit": crit,
                 "warn": warn,
             })
+        # 按报告内时间戳倒序（文件名仅作存取键，避免日期/时间戳命名混排错乱）
+        out.sort(key=lambda r: r["timestamp"], reverse=True)
         return out
 
     def read_report(self, name: str) -> Optional[Dict[str, Any]]:
