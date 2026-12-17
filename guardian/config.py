@@ -75,7 +75,7 @@ DEFAULTS: Dict[str, Any] = {
         # 日志溯源：路径留空时自动探测宝塔 / 发行版常见位置；阈值可按需覆盖
         "logtrail": {
             "enabled": True,
-            "ai_include": ["access", "error", "mysql_slow", "mysql_error", "auth", "syslog"],
+            "ai_include": ["access", "error", "auth"],
             "access_logs": [],
             "error_logs": [],
             "mysql_slow_logs": [],

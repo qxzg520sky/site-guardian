@@ -46,8 +46,29 @@ def build_title(report: Dict[str, Any], site_name: str) -> str:
     return f"[SiteGuardian][{level_text}] {site_name}巡检：{suffix}"
 
 
+def build_brief(report: Dict[str, Any], site_name: str, max_items: int = 6) -> str:
+    """生成精简通知文案：标题 + 最多 max_items 条一句话异常，供邮件 / Webhook / 短信使用。
+
+    长 Markdown 明细只落本地报告，不塞进短消息通道。
+    """
+    findings = collect_findings(report)
+    _pri = {"crit": 0, "warn": 1, "ok": 2}
+    findings.sort(key=lambda f: _pri.get(f["level"], 3))
+    lines = [build_title(report, site_name)]
+    if not findings:
+        lines.append("全部正常，无需处理。")
+        return "\n".join(lines)
+    for f in findings[:max_items]:
+        badge = LEVEL_TEXT.get(f["level"], "关注")
+        msg = f["message"][:50]
+        lines.append(f"- [{badge}] {f['scope']}：{msg}")
+    if len(findings) > max_items:
+        lines.append(f"……另有 {len(findings) - max_items} 项，详见面板报告。")
+    return "\n".join(lines)
+
+
 def build_markdown(report: Dict[str, Any]) -> str:
-    """生成人类可读的 Markdown 正文。"""
+    """生成人类可读的 Markdown 正文（完整明细，落本地报告用）。"""
     lines: List[str] = []
 
     if report.get("ai_summary"):

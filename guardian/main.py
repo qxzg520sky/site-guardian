@@ -117,8 +117,10 @@ def run(cfg: Config, dry_run: bool, no_ai: bool, only: str) -> Report:
 def _notify(cfg: Config, report: Report, dry_run: bool) -> None:
     report_dict = report.to_dict()
     findings = report_mod.collect_findings(report_dict)
+    site_name = cfg.general.get("site_name", "服务器")
     body = report_mod.build_markdown(report_dict)
-    title = report_mod.build_title(report_dict, cfg.general.get("site_name", "服务器"))
+    brief = report_mod.build_brief(report_dict, site_name)
+    title = report_mod.build_title(report_dict, site_name)
 
     report_dir = cfg.report_dir()
     FileNotifier(cfg.notify.get("file", {}), report_dir).send(
@@ -151,7 +153,7 @@ def _notify(cfg: Config, report: Report, dry_run: bool) -> None:
     ]
     for notifier in notifiers:
         if notifier.enabled:
-            notifier.send(title, body, report.overall_level, report_dict)
+            notifier.send(title, brief, report.overall_level, report_dict)
 
 
 def main(argv: List[str]) -> int:

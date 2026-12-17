@@ -169,7 +169,7 @@
     </div>
     <div class="card">
       <h2 data-i18n="trail_cfg_title">纳入 AI 分析的日志</h2>
-      <p class="muted" data-i18n="trail_cfg_desc">勾选的日志类型才会喂给大模型做溯源分析；未勾选的仍在面板采集展示，以节省模型调用费用。</p>
+      <p class="muted" data-i18n="trail_cfg_desc">只把勾选的日志喂给大模型做溯源，未勾选的仍在面板采集展示。默认仅勾选访问、错误、登录三类高频线索，其余按需勾回，避免全量灌日志烧 token。</p>
       <div class="row">
         <label><input type="checkbox" id="tr_access" style="width:auto"> <span data-i18n="tr_access">Nginx 访问日志</span></label>
         <label><input type="checkbox" id="tr_error" style="width:auto"> <span data-i18n="tr_error">Nginx 错误日志</span></label>
@@ -286,7 +286,7 @@ const I18N = {
     trail_status: "状态码", trail_top_paths: "高频路径", trail_top_ips: "来源 IP",
     trail_suspicious: "可疑探测", trail_servers: "关联站点", trail_fail: "失败登录", trail_slowest: "最慢查询",
     trail_cfg_title: "纳入 AI 分析的日志",
-    trail_cfg_desc: "勾选的日志类型才会喂给大模型做溯源分析；未勾选的仍在面板采集展示，以节省模型调用费用。",
+    trail_cfg_desc: "只把勾选的日志喂给大模型做溯源，未勾选的仍在面板采集展示。默认仅勾选访问、错误、登录三类高频线索，其余按需勾回，避免全量灌日志烧 token。",
     tr_access: "Nginx 访问日志", tr_error: "Nginx 错误日志",
     tr_mysql_slow: "MySQL 慢查询日志", tr_mysql_error: "MySQL 错误日志",
     tr_auth: "系统登录日志", tr_syslog: "系统日志"
@@ -352,7 +352,7 @@ const I18N = {
     trail_status: "Status", trail_top_paths: "Top paths", trail_top_ips: "Top IPs",
     trail_suspicious: "Suspicious probes", trail_servers: "Related sites", trail_fail: "Failed logins", trail_slowest: "Slowest queries",
     trail_cfg_title: "Logs sent to AI",
-    trail_cfg_desc: "Only checked log types are sent to the model for trail analysis; unchecked ones are still collected and shown, to save model cost.",
+    trail_cfg_desc: "Only checked log types go to the model for trail analysis; unchecked ones are still collected and shown. By default only high-frequency access/error/auth logs are checked; add others on demand to avoid burning tokens.",
     tr_access: "Nginx access log", tr_error: "Nginx error log",
     tr_mysql_slow: "MySQL slow log", tr_mysql_error: "MySQL error log",
     tr_auth: "System auth log", tr_syslog: "System log"
@@ -677,7 +677,7 @@ const TRAIL_CHECKS = [
 ];
 function loadTrailChecks() {
   const lt = (configCache.system || {}).logtrail || {};
-  const inc = lt.ai_include || ["access", "error", "mysql_slow", "mysql_error", "auth", "syslog"];
+  const inc = lt.ai_include || ["access", "error", "auth"];
   TRAIL_CHECKS.forEach(([id, k]) => document.getElementById(id).checked = inc.includes(k));
 }
 function readTrailChecks() {
