@@ -103,6 +103,7 @@
       "mysql_error_logs": [],
       "auth_logs": [],
       "system_logs": [],
+      "exclude_ips": ["127.0.0.1", "本机公网IP"],
       "thresholds": {}
     }
   },

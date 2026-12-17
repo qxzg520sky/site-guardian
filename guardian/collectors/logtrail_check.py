@@ -16,6 +16,7 @@
 import glob
 import os
 import re
+import socket
 from collections import Counter, defaultdict
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -42,6 +43,14 @@ SLOW_CANDIDATES = [
 MYSQL_ERR_DIRS = ["/www/server/data", "/var/lib/mysql", "/var/log/mysql"]
 AUTH_CANDIDATES = ["/var/log/auth.log", "/var/log/secure"]
 SYSLOG_CANDIDATES = ["/var/log/syslog", "/var/log/messages"]
+
+# 回环 / 本机地址不计入攻击者画像（自己访问自己不算扫描）
+_LOCAL_IPS = {"127.0.0.1", "::1", "localhost", "0.0.0.0", "unknown"}
+try:
+    for _info in socket.gethostbyname_ex(socket.gethostname())[2]:
+        _LOCAL_IPS.add(_info)
+except OSError:
+    pass
 
 # 访问日志组合格式：IP - - [time] "METHOD PATH HTTP/x" STATUS BYTES "REF" "UA"
 ACCESS_RE = re.compile(
@@ -403,9 +412,10 @@ def run(system_cfg: Dict[str, Any]) -> Tuple[List[CheckItem], Dict[str, Any]]:
 
     # 主要攻击者来源聚合：IP -> {次数, 行为标签, 典型路径/账号}
     attack_agg: Dict[str, Dict[str, Any]] = {}
+    excluded_ips = _LOCAL_IPS | set(cfg.get("exclude_ips", []) or [])
 
     def _add_attack(ip: str, count: int, behavior: str, detail: str = "") -> None:
-        if not ip or ip == "未知":
+        if not ip or ip == "未知" or ip in excluded_ips:
             return
         entry = attack_agg.setdefault(
             ip, {"count": 0, "behaviors": [], "samples": []})
@@ -452,7 +462,7 @@ def run(system_cfg: Dict[str, Any]) -> Tuple[List[CheckItem], Dict[str, Any]]:
         if parsed["suspicious"]:
             for s in parsed["suspicious"]:
                 _add_attack(s["ip"], 1, "敏感路径扫描", s["path"])
-            top_paths = [p for _, p in parsed["suspicious"][:3]]
+            top_paths = [s["path"] for s in parsed["suspicious"][:3]]
             trail["matches"].append({
                 "type": "suspicious_scan", "source": path, "level": "warn",
                 "evidence": f"{len(parsed['suspicious'])} 条可疑探测，"
